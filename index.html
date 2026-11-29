@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v106)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v107)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -227,6 +227,16 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      strictly to Super Admin (ID 10122 / isSuperAdmin) instead of all Team Leaders (isFullAdmin).
      Non-Super-Admins never see API setup options or API keys in query params (appscript-v32.js reads
      saved keys server-side automatically). Zero changes to any other tab, sync, timer, or Apps Script.
+   - PROFESSIONAL IN-MODAL ACTIVE FROM MONTH, SCHEDULED JOINERS & EARLY LOGIN GUARD (V107):
+     (1) Create User ID modal now includes an in-modal Active From Month selector (#usrJoinMonth) so
+     future-month joiners can be created directly without switching the top-bar month; live Grade &
+     Daily Target previews reflect the chosen start month automatically. (2) handleSaveUser guards
+     against accidental duplicate-ID overwrites across months, isolates future joiners from
+     __GLOBAL_USERS__ & current-month targets/rosters, and carries forward automatically into Jan 2027+.
+     (3) Target Setup & IDs shows a separate Scheduled / Upcoming Joiners card for future-scheduled IDs.
+     (4) handleLogin blocks early login before 01/MM/YYYY 10:00 AM for future-scheduled accounts so
+     current-month Attendance/Sales logs can never be polluted. (5) Manual Attendance modal reads
+     getUsersForMonth(selectedMonthKey, true). Zero Apps Script changes required (pairs with v32).
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -511,11 +521,81 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       return `${String(mm).padStart(2, '0')}/${yy}`;
     }
 
+    function getNextMonthKeyV96(mk) {
+      const clean = String(mk || '').replace(/^WA_/, '').replace(/^'/, '').trim();
+      const parts = clean.split('/');
+      if (parts.length !== 2) return '';
+      let mm = parseInt(parts[0], 10);
+      let yy = parseInt(parts[1], 10);
+      if (!mm || !yy) return '';
+      mm++;
+      if (mm > 12) { mm = 1; yy++; }
+      return `${String(mm).padStart(2, '0')}/${yy}`;
+    }
+
     function getUserJoinMonthsStoreV96() {
       const configs = getStored('monthly_configs', {});
       return (configs['USER_JOIN_MONTHS'] && typeof configs['USER_JOIN_MONTHS'] === 'object')
         ? configs['USER_JOIN_MONTHS']
         : {};
+    }
+
+    function getUserScheduledJoinMonthV107(uid) {
+      const cleanUid = String(uid || '').trim();
+      if (!cleanUid || cleanUid === '_syncRev') return '';
+      const map = getUserJoinMonthsStoreV96();
+      const raw = String(map[cleanUid] || '').trim();
+      return parseMonthKeyNumV96(raw) > 0 ? raw : '';
+    }
+
+    function isUserScheduledForFutureMonthV107(userObj) {
+      if (!userObj || !userObj.id) return { blocked: false };
+      const uid = String(userObj.id).trim();
+      if (uid === '10122' || userObj.role === 'supervisor') return { blocked: false };
+      const joinMk = getUserScheduledJoinMonthV107(uid);
+      if (!joinMk) return { blocked: false };
+      const activeMk = getEffectivePortalActiveMonthKeyStrV95();
+      if (compareMonthKeysV96(activeMk, joinMk) < 0) {
+        const mInfo = AVAILABLE_MONTHS.find(m => m.key === joinMk);
+        return { blocked: true, joinMonth: joinMk, monthLabel: mInfo ? mInfo.label : joinMk };
+      }
+      return { blocked: false };
+    }
+
+    function getEffectiveUserModalMonthV107() {
+      const wrap = document.getElementById('usrJoinMonthWrap');
+      const sel = document.getElementById('usrJoinMonth');
+      const roleVal = document.getElementById('usrRole')?.value || 'agent';
+      if (wrap && !wrap.classList.contains('hidden') && sel && roleVal !== 'supervisor' && parseMonthKeyNumV96(sel.value) > 0) {
+        return String(sel.value).trim();
+      }
+      return selectedMonthKey;
+    }
+
+    function onUserModalJoinMonthChangeV107() {
+      const modalMk = getEffectiveUserModalMonthV107();
+      const activeMk = getEffectivePortalActiveMonthKeyStrV95();
+      const isFuture = compareMonthKeysV96(modalMk, activeMk) > 0;
+      const hintEl = document.getElementById('usrJoinMonthHintV107');
+      if (hintEl) {
+        const mObj = AVAILABLE_MONTHS.find(m => m.key === modalMk);
+        const mLbl = mObj ? mObj.label : modalMk;
+        hintEl.innerHTML = isFuture
+          ? `<i class="fa-solid fa-shield-check text-emerald-600 mr-1"></i>Scheduled for <strong>${mLbl}</strong> — Current month (${activeMk}) targets & rosters stay 100% untouched; login unlocks on <strong>01/${modalMk} at 10:00 AM</strong>.`
+          : `<i class="fa-solid fa-bolt text-blue-600 mr-1"></i>Starts immediately in <strong>${mLbl}</strong> and auto-carries forward into every next month.`;
+      }
+      if (typeof window.refreshUserModalGradeOptionsAndPreview === 'function') {
+        window.refreshUserModalGradeOptionsAndPreview(true);
+      }
+    }
+
+    function openScheduledUserInMonthV107(uid, joinMk) {
+      if (joinMk && parseMonthKeyNumV96(joinMk) > 0) {
+        selectedMonthKey = joinMk;
+        localStorage.setItem('gb_selected_month', joinMk);
+        renderAppLayout();
+      }
+      setTimeout(() => openUserModal(uid), 30);
     }
 
     function getResignedMonthKeyForUserV96(uid) {
@@ -534,6 +614,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function findAnyUserByIdV96(targetId, mKey) {
       const uid = String(targetId || '').trim();
       if (!uid) return null;
+      if (typeof window.isUserPermanentlyDeleted === 'function' && window.isUserPermanentlyDeleted(uid)) return null;
       const inMonth = (typeof getUsersForMonth === 'function')
         ? getUsersForMonth(mKey || selectedMonthKey, true).find(u => u && String(u.id).trim() === uid)
         : null;
@@ -3264,6 +3345,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       if (!rawUser) { showPortalToast('Login Failed', 'Invalid Employee ID or Password! Please check and try again.', 'error'); return; }
       if (isUserAccountDeactivated(rawUser) && String(rawUser.id) !== '10122') {
         showPortalToast('Account Deactivated', 'This Employee ID is currently deactivated by your Team Leader / Admin.', 'error');
+        return;
+      }
+      const schedLoginBase = isUserScheduledForFutureMonthV107(rawUser);
+      if (schedLoginBase.blocked) {
+        showPortalToast(`Account Scheduled for ${schedLoginBase.monthLabel}`, `This ID activates automatically on 01/${schedLoginBase.joinMonth} at 10:00 AM.`, 'warning');
         return;
       }
       const user = resolveEffectiveSessionUserV97(rawUser, getEffectivePortalActiveMonthKeyStrV95());
@@ -11034,6 +11120,84 @@ function renderRankingAndComparison() {
               </tbody>
             </table>
           </div>
+
+          ${(() => {
+            try {
+              const joinMapV107 = getUserJoinMonthsStoreV96();
+              const curViewNum = parseMonthKeyNumV96(selectedMonthKey);
+              const delSetV107 = (typeof window.getDeletedUsersStore === 'function')
+                ? new Set(Object.keys(window.getDeletedUsersStore()).concat(['11102', '20101', '20102', '20103']))
+                : new Set(['11102', '20101', '20102', '20103']);
+              const scheduledList = [];
+              Object.keys(joinMapV107).forEach(jUid => {
+                const cleanUid = String(jUid || '').trim();
+                if (!cleanUid || cleanUid === '_syncRev' || delSetV107.has(cleanUid)) return;
+                const joinMk = String(joinMapV107[cleanUid] || '').trim();
+                const joinNum = parseMonthKeyNumV96(joinMk);
+                if (joinNum <= 0 || curViewNum <= 0 || joinNum <= curViewNum) return;
+                const usrObj = getUsersForMonth(joinMk, true).find(x => x && String(x.id).trim() === cleanUid) || findAnyUserByIdV96(cleanUid, joinMk);
+                if (!usrObj || usrObj.role === 'supervisor') return;
+                if (activeChannel !== 'ALL_CHANNELS' && getChannelForTeam(usrObj.team) !== activeChannel) return;
+                const mInfo = AVAILABLE_MONTHS.find(m => m.key === joinMk);
+                scheduledList.push({ usr: usrObj, joinMk, joinLabel: mInfo ? mInfo.label : joinMk, joinNum });
+              });
+              scheduledList.sort((a, b) => a.joinNum - b.joinNum || String(a.usr.id).localeCompare(String(b.usr.id)));
+              if (scheduledList.length === 0) return '';
+              return `
+                <div class="card-dynamic overflow-hidden border-2 border-indigo-200">
+                  <div class="px-5 py-3 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 text-white flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-8 h-8 rounded-xl bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 flex items-center justify-center text-sm shrink-0">
+                        <i class="fa-solid fa-calendar-plus"></i>
+                      </span>
+                      <div>
+                        <h3 class="text-xs font-black uppercase tracking-wider text-indigo-200">Scheduled / Upcoming Joiners (${scheduledList.length})</h3>
+                        <p class="text-[10px] font-bold text-slate-300">Excluded from ${monthLabel} targets & rosters — auto-activate on the 1st of their start month at 10:00 AM.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs whitespace-nowrap">
+                      <thead class="table-header-light uppercase font-extrabold">
+                        <tr>
+                          <th class="p-3">Emp ID</th>
+                          <th class="p-3">Name</th>
+                          <th class="p-3">Active From</th>
+                          <th class="p-3">Team</th>
+                          <th class="p-3">Grade</th>
+                          <th class="p-3">Base Target</th>
+                          ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3 text-right">Actions</th>` : ''}
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 font-semibold">
+                        ${scheduledList.map(item => {
+                          const su = item.usr;
+                          const canEditS = canEditTargetUser(u, su);
+                          const canDelS = canDeleteTargetUser(u, su);
+                          return `
+                            <tr class="hover:bg-indigo-50/40">
+                              <td class="p-3 font-mono font-black text-indigo-700">${su.id}</td>
+                              <td class="p-3 font-extrabold text-slate-900">${su.name}</td>
+                              <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-800"><i class="fa-regular fa-calendar mr-1"></i>${item.joinLabel}</span></td>
+                              <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(su.team)}">${su.team}</span></td>
+                              <td class="p-3 font-black text-slate-700">${su.grade}</td>
+                              <td class="p-3 font-extrabold text-slate-800">৳${(Number(su.baseTarget) || 0).toLocaleString()}</td>
+                              ${hasFeatureAccess(u, 'feat_manage_users') ? `
+                              <td class="p-3 text-right space-x-1">
+                                ${canEditS ? `<button type="button" onclick="openScheduledUserInMonthV107('${su.id}', '${item.joinMk}')" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg font-extrabold hover:bg-indigo-100 cursor-pointer"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit (${item.joinMk})</button>` : ''}
+                                ${canDelS ? `<button type="button" onclick="handleDeleteUser('${su.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg font-extrabold hover:bg-red-100 cursor-pointer"><i class="fa-solid fa-trash-can mr-1"></i>Delete</button>` : ''}
+                              </td>
+                              ` : ''}
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              `;
+            } catch (eSchedCard) { return ''; }
+          })()}
         </div>
       `;
     }
@@ -11319,7 +11483,7 @@ function renderRankingAndComparison() {
     }
 
     function renderEditAttendanceModal() {
-      const allAgents = getStored('users', []).filter(u => u.role === 'agent');
+      const allAgents = getUsersForMonth(selectedMonthKey, true).filter(u => u.role === 'agent');
       return `
         <div id="editAttModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div class="modal-card-anim bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
@@ -11686,7 +11850,17 @@ function renderRankingAndComparison() {
 
     function onUserRoleSelectChange() {
       const r = document.getElementById('usrRole').value;
-      const gMap = getGradeTargetsForMonth(selectedMonthKey);
+      const wrap = document.getElementById('usrJoinMonthWrap');
+      if (wrap) {
+        const isCreatingNew = !String(window._editingOriginalUserIdV66 || '').trim();
+        if (r === 'supervisor' || !isCreatingNew) wrap.classList.add('hidden');
+        else wrap.classList.remove('hidden');
+      }
+      const modalMk = getEffectiveUserModalMonthV107();
+      const chKey = window.userModalSelectedScaleChannel || (activeChannel === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK');
+      const gMap = (typeof window.getGradeMapForChannelScale === 'function')
+        ? window.getGradeMapForChannelScale(chKey, modalMk)
+        : getGradeTargetsForMonth(modalMk);
       if (r === 'supervisor') {
         document.getElementById('usrTeam').value = 'All Teams';
         document.getElementById('usrGrade').value = 'Supervisor';
@@ -11697,6 +11871,9 @@ function renderRankingAndComparison() {
       } else {
         document.getElementById('usrGrade').value = 'A-';
         document.getElementById('usrTarget').value = Number(gMap['A-'] || 1232174);
+      }
+      if (typeof window.refreshUserModalGradeOptionsAndPreview === 'function') {
+        window.refreshUserModalGradeOptionsAndPreview(true);
       }
     }
 
@@ -21592,6 +21769,16 @@ function renderChatHubView() {
           showPortalToast('Account Deactivated', 'This Employee ID is currently deactivated by your Team Leader / Admin.', 'error');
           return;
         }
+        const schedLoginV107 = isUserScheduledForFutureMonthV107(rawUser);
+        if (schedLoginV107.blocked) {
+          const submitBtn = document.querySelector('#app form button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = `Sign In to Portal`;
+          }
+          showPortalToast(`Account Scheduled for ${schedLoginV107.monthLabel}`, `This ID activates automatically on 01/${schedLoginV107.joinMonth} at 10:00 AM.`, 'warning');
+          return;
+        }
 
         const user = resolveEffectiveSessionUserV97(rawUser, getEffectivePortalActiveMonthKeyStrV95());
         currentUser = user;
@@ -23205,7 +23392,7 @@ function renderChatHubView() {
               <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                 <div>
                   <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-blue-100 text-blue-700">Account & Channel Target Setup</span>
-                  <h3 class="text-base font-black text-slate-900 mt-1">Create / Edit User ID (${selectedMonthKey})</h3>
+                  <h3 id="usrModalTitleText" class="text-base font-black text-slate-900 mt-1">Create / Edit User ID (${selectedMonthKey})</h3>
                   <p class="text-[11px] font-bold text-slate-400">
                     Clearly select Facebook or WhatsApp Grade Target scale for any Agent or Floating member.
                   </p>
@@ -23223,6 +23410,28 @@ function renderChatHubView() {
                     <label class="block text-xs font-extrabold text-slate-600 uppercase mb-1">Full Name</label>
                     <input type="text" id="usrName" required placeholder="e.g. Tanvir Hasan" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900">
                   </div>
+                </div>
+
+                <!-- V107: In-Modal Active From Month Selector (shown when creating a brand-new ID!) -->
+                <div id="usrJoinMonthWrap" class="hidden p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="usrJoinMonth" class="text-[10px] font-black uppercase text-indigo-800">
+                      <i class="fa-regular fa-calendar-check text-indigo-600 mr-1"></i>Target & Roster Active From (Start Month)
+                    </label>
+                    <span class="text-[10px] font-bold text-indigo-600">Auto-carries into all future months</span>
+                  </div>
+                  <select id="usrJoinMonth" onchange="onUserModalJoinMonthChangeV107()" class="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-black text-indigo-950 cursor-pointer">
+                    ${(() => {
+                      const activeMkNow = getEffectivePortalActiveMonthKeyStrV95();
+                      const nextMkNow = getNextMonthKeyV96(activeMkNow);
+                      const minNum = parseMonthKeyNumV96(activeMkNow);
+                      return AVAILABLE_MONTHS.filter(m => parseMonthKeyNumV96(m.key) >= minNum).map(m => {
+                        const tag = m.key === activeMkNow ? ' — Current Month' : (m.key === nextMkNow ? ' — Next Month' : '');
+                        return `<option value="${m.key}">${m.label}${tag}</option>`;
+                      }).join('');
+                    })()}
+                  </select>
+                  <p id="usrJoinMonthHintV107" class="text-[10px] font-bold text-slate-600 leading-snug"></p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -23263,7 +23472,7 @@ function renderChatHubView() {
                 <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                   <div class="flex items-center justify-between">
                     <span class="text-[10px] font-black uppercase text-slate-500">
-                      <i class="fa-solid fa-scale-balanced text-indigo-600 mr-1"></i>Select Channel Grade Target Scale (${selectedMonthKey}):
+                      <i class="fa-solid fa-scale-balanced text-indigo-600 mr-1"></i>Select Channel Grade Target Scale (<span id="usrScaleMonthLblV107">${selectedMonthKey}</span>):
                     </span>
                     <span class="text-[10px] font-bold text-slate-400">Auto-fills Grade Target below</span>
                   </div>
@@ -23279,7 +23488,7 @@ function renderChatHubView() {
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label class="block text-xs font-extrabold text-slate-600 uppercase mb-1">Grade (${selectedMonthKey})</label>
+                    <label class="block text-xs font-extrabold text-slate-600 uppercase mb-1">Grade (<span id="usrGradeMonthLblV107">${selectedMonthKey}</span>)</label>
                     <select id="usrGrade" onchange="autoFillGradeTarget()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer">
                       <option value="A+">Grade A+ (৳${Number(gMap['A+']).toLocaleString()})</option>
                       <option value="A">Grade A (৳${Number(gMap['A']).toLocaleString()})</option>
@@ -23299,7 +23508,7 @@ function renderChatHubView() {
 
                 <div>
                   <div class="flex items-center justify-between mb-1">
-                    <label class="block text-xs font-extrabold text-slate-600 uppercase">Monthly Base Target (৳) for ${selectedMonthKey}</label>
+                    <label class="block text-xs font-extrabold text-slate-600 uppercase">Monthly Base Target (৳) for <span id="usrTargetMonthLblV107">${selectedMonthKey}</span></label>
                     ${hasFeatureAccess(currentUser, 'feat_edit_grades_targets')
                       ? `<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black uppercase">Custom Amount Editable</span>`
                       : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase"><i class="fa-solid fa-lock mr-1"></i>Auto-Filled by Grade (Amount Locked to Nazim)</span>`
@@ -25170,8 +25379,8 @@ function renderChatHubView() {
         window._gbStoreCacheGenV67 = (window._gbStoreCacheGenV67 || 1) + 1;
       };
 
-      syncAgentTeamForSelectedMonthOnly = function(agentId, agentName, newTeamName, newGrade, newBaseTarget) {
-        const mk = selectedMonthKey;
+      syncAgentTeamForSelectedMonthOnly = function(agentId, agentName, newTeamName, newGrade, newBaseTarget, monthKeyOverride = null) {
+        const mk = monthKeyOverride || selectedMonthKey;
         const cleanTeam = normalizeTeamNameAlias(newTeamName);
         const targetCh = getChannelForTeam(cleanTeam);
         const effKey = targetCh === 'WHATSAPP' ? `WA_${mk}` : mk;
@@ -25368,7 +25577,17 @@ function renderChatHubView() {
 
         const chKey = window.userModalSelectedScaleChannel || 'FACEBOOK';
         const chTag = chKey === 'WHATSAPP' ? '🟢 [WhatsApp]' : '🔵 [Facebook]';
-        const gMap = window.getGradeMapForChannelScale(chKey, selectedMonthKey);
+        const modalMk = getEffectiveUserModalMonthV107();
+        const isCreatingNewM = !String(window._editingOriginalUserIdV66 || '').trim();
+        const titleEl = document.getElementById('usrModalTitleText');
+        if (titleEl) titleEl.textContent = `${isCreatingNewM ? 'Create New User ID' : 'Edit User ID'} (${modalMk})`;
+        const sLbl = document.getElementById('usrScaleMonthLblV107');
+        if (sLbl) sLbl.textContent = modalMk;
+        const gLbl = document.getElementById('usrGradeMonthLblV107');
+        if (gLbl) gLbl.textContent = modalMk;
+        const tLbl = document.getElementById('usrTargetMonthLblV107');
+        if (tLbl) tLbl.textContent = modalMk;
+        const gMap = window.getGradeMapForChannelScale(chKey, modalMk);
         const curGrade = gradeSel.value || 'A-';
 
         const gradeSpecs = [
@@ -25409,7 +25628,7 @@ function renderChatHubView() {
         if (livePreviewBox) {
           const baseNum = Number(targetInp.value) || 0;
           const workNum = calcWorkingTargetFromBase(baseNum, chKey);
-          const dailyNum = Math.round(workNum / ((typeof window.getCalendarDaysInMonthKeyV62 === 'function') ? window.getCalendarDaysInMonthKeyV62(selectedMonthKey) : 30));
+          const dailyNum = Math.round(workNum / ((typeof window.getCalendarDaysInMonthKeyV62 === 'function') ? window.getCalendarDaysInMonthKeyV62(modalMk) : 30));
           livePreviewBox.className = chKey === 'WHATSAPP'
             ? 'mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2'
             : 'mt-2 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-900 flex flex-wrap items-center justify-between gap-2';
@@ -25433,6 +25652,8 @@ function renderChatHubView() {
             : 'FACEBOOK';
           window.userModalSelectedScaleChannel = detectedCh;
 
+          const jWrapE = document.getElementById('usrJoinMonthWrap');
+          if (jWrapE) jWrapE.classList.add('hidden');
           document.getElementById('usrId').value = existing.id;
           document.getElementById('usrName').value = existing.name;
           document.getElementById('usrRole').value = existing.role || 'agent';
@@ -25460,6 +25681,15 @@ function renderChatHubView() {
             : 'FACEBOOK';
           window.userModalSelectedScaleChannel = defaultCh;
 
+          const jWrapN = document.getElementById('usrJoinMonthWrap');
+          const jSelN = document.getElementById('usrJoinMonth');
+          if (jWrapN) jWrapN.classList.remove('hidden');
+          if (jSelN) {
+            const activeMkNow = getEffectivePortalActiveMonthKeyStrV95();
+            const defJoinMk = compareMonthKeysV96(selectedMonthKey, activeMkNow) >= 0 ? selectedMonthKey : activeMkNow;
+            jSelN.value = defJoinMk;
+            if (!jSelN.value) jSelN.value = activeMkNow;
+          }
           document.getElementById('usrId').value = '';
           document.getElementById('usrName').value = '';
           document.getElementById('usrRole').value = 'agent';
@@ -25474,7 +25704,7 @@ function renderChatHubView() {
           }
           document.getElementById('usrGrade').value = 'A-';
           document.getElementById('usrPass').value = '123456';
-          window.refreshUserModalGradeOptionsAndPreview(true);
+          onUserModalJoinMonthChangeV107();
         }
         openModal('userModal');
       };
@@ -25483,13 +25713,26 @@ function renderChatHubView() {
         e.preventDefault();
         if (!hasFeatureAccess(currentUser, 'feat_manage_users')) return;
         const targetId = document.getElementById('usrId').value.trim();
-        const existingUser = getUsersForMonth(selectedMonthKey, true).find(u => String(u.id) === String(targetId));
+        const roleVal = document.getElementById('usrRole').value;
+        const isCreatingNewModalV107 = !String(window._editingOriginalUserIdV66 || '').trim();
+        const effectiveSaveMonth = (isCreatingNewModalV107 && roleVal !== 'supervisor')
+          ? getEffectiveUserModalMonthV107()
+          : selectedMonthKey;
+        const existingUser = findAnyUserByIdV96(targetId, effectiveSaveMonth);
+        if (isCreatingNewModalV107 && existingUser) {
+          const existingJoinMk = getUserScheduledJoinMonthV107(targetId);
+          showPortalToast(
+            'Employee ID Already Exists',
+            `ID ${targetId} already belongs to ${existingUser.name} (${existingUser.team}${existingJoinMk ? ' • Active From ' + existingJoinMk : ''}). Click Edit instead of Create New ID.`,
+            'error'
+          );
+          return;
+        }
         if (existingUser && !canEditTargetUser(currentUser, existingUser)) {
           showPortalToast('Permission Denied', 'You cannot overwrite a protected Admin ID.', 'error');
           return;
         }
 
-        const roleVal = document.getElementById('usrRole').value;
         if (roleVal === 'admin' && !isSuperAdmin(currentUser) && String(targetId) !== String(currentUser.id)) {
           showPortalToast('Permission Denied', 'Only Nazim (Super Admin) can create Admin accounts.', 'error');
           return;
@@ -25515,7 +25758,7 @@ function renderChatHubView() {
         let finalGradeVal = rawGradeVal;
         let finalTargetVal = rawTargetInputVal;
         const scaleChForSave = window.userModalSelectedScaleChannel || getChannelForTeam(finalTeamVal);
-        const officialGradeMap = window.getGradeMapForChannelScale(scaleChForSave, selectedMonthKey);
+        const officialGradeMap = window.getGradeMapForChannelScale(scaleChForSave, effectiveSaveMonth);
 
         if (roleVal === 'supervisor') {
           finalTeamVal = 'All Teams';
@@ -25553,22 +25796,23 @@ function renderChatHubView() {
         const idx = users.findIndex(u => String(u.id) === String(newUser.id));
         const isNewAccount = idx === -1;
 
+        const previewFutureSchedV107 = isNewAccount && newUser.role !== 'supervisor' && compareMonthKeysV96(effectiveSaveMonth, getEffectivePortalActiveMonthKeyStrV95()) > 0;
         openConfirmWarningModal(
-          (isNewAccount ? 'Create New' : 'Update') + ' User ID (' + newUser.id + ') for ' + selectedMonthKey + '?',
-          '<strong>Name:</strong> ' + newUser.name + ' (ID: ' + newUser.id + ')<br><strong>Team / Status (' + selectedMonthKey + '):</strong> ' + newUser.team + ' (' + newUser.channel + ') • <strong>Grade:</strong> ' + newUser.grade + '<br><strong>Actual Base Target (' + selectedMonthKey + '):</strong> ৳' + newUser.baseTarget.toLocaleString() + ' <span class="text-xs text-slate-500">(Portal +5%: ৳' + Math.round(newUser.baseTarget * 1.05).toLocaleString() + ')</span><br><br>Confirm to save and sync this account for <strong>' + selectedMonthKey + '</strong>.',
+          (isNewAccount ? 'Create New' : 'Update') + ' User ID (' + newUser.id + ') ' + (previewFutureSchedV107 ? '— Active From ' : 'for ') + effectiveSaveMonth + '?',
+          '<strong>Name:</strong> ' + newUser.name + ' (ID: ' + newUser.id + ')<br><strong>Team / Status (' + effectiveSaveMonth + '):</strong> ' + newUser.team + ' (' + newUser.channel + ') • <strong>Grade:</strong> ' + newUser.grade + '<br><strong>Actual Base Target (' + effectiveSaveMonth + '):</strong> ৳' + newUser.baseTarget.toLocaleString() + ' <span class="text-xs text-slate-500">(Portal +5%: ৳' + Math.round(newUser.baseTarget * 1.05).toLocaleString() + ')</span>' + (previewFutureSchedV107 ? '<br><br><span class="text-emerald-700">✅ Scheduled for future month (' + effectiveSaveMonth + '): Current month (' + getEffectivePortalActiveMonthKeyStrV95() + ') targets, reports & rosters remain 100% untouched, and login unlocks on 01/' + effectiveSaveMonth + ' at 10:00 AM.</span>' : '<br><br>Confirm to save and sync this account for <strong>' + effectiveSaveMonth + '</strong>.'),
           'Confirm User Account Save',
           async () => {
-            const monthCmpV96 = compareMonthKeysV96(selectedMonthKey, getEffectivePortalActiveMonthKeyStrV95());
+            const monthCmpV96 = compareMonthKeysV96(effectiveSaveMonth, getEffectivePortalActiveMonthKeyStrV95());
             const isEditingCurrentMonthV96 = (monthCmpV96 === 0);
             const isEditingFutureMonthV96 = (monthCmpV96 > 0);
 
             // V99: ONLY freeze previous/active month snapshot if team, grade, or baseTarget actually changed!
-            const prevUserInMonthV99 = (!isNewAccount && idx !== -1) ? (getUsersForMonth(selectedMonthKey, true).find(u => u && String(u.id).trim() === String(newUser.id).trim()) || users[idx]) : null;
+            const prevUserInMonthV99 = (!isNewAccount && idx !== -1) ? (getUsersForMonth(effectiveSaveMonth, true).find(u => u && String(u.id).trim() === String(newUser.id).trim()) || users[idx]) : null;
             const monthMetricsChangedV99 = !prevUserInMonthV99 ||
               normalizeTeamNameAlias(prevUserInMonthV99.team) !== normalizeTeamNameAlias(newUser.team) ||
               String(prevUserInMonthV99.grade || '') !== String(newUser.grade || '') ||
               Number(prevUserInMonthV99.baseTarget || 0) !== Number(newUser.baseTarget || 0);
-            const frozenSnaps = (!isNewAccount && monthMetricsChangedV99) ? freezePrevMonthUserSnapshotV96(newUser.id, selectedMonthKey) : [];
+            const frozenSnaps = (!isNewAccount && monthMetricsChangedV99) ? freezePrevMonthUserSnapshotV96(newUser.id, effectiveSaveMonth) : [];
 
             let userPayloadForSheet = null;
             let isIdentityOnlySheetSaveV100 = false;
@@ -25591,17 +25835,18 @@ function renderChatHubView() {
               }
             }
 
-            window.saveLocalUserEditLock(selectedMonthKey, newUser, isNewAccount || isEditingCurrentMonthV96);
+            // V107: Never pollute __GLOBAL_USERS__ when scheduling a brand-new user for a future month!
+            window.saveLocalUserEditLock(effectiveSaveMonth, newUser, isEditingCurrentMonthV96 || (isNewAccount && !isEditingFutureMonthV96));
             markLocalUserOrConfigMutatedNow();
 
-            // V96: For brand-new accounts, record USER_JOIN_MONTHS so future joiners never pollute earlier months!
+            // V96/V107: For brand-new accounts, record USER_JOIN_MONTHS so future joiners never pollute earlier months!
             let joinMonthsSyncObj = null;
             if (isNewAccount && newUser.role !== 'supervisor') {
               const cfgsJoin = { ...getStored('monthly_configs', {}) };
               if (!cfgsJoin['USER_JOIN_MONTHS'] || typeof cfgsJoin['USER_JOIN_MONTHS'] !== 'object') {
                 cfgsJoin['USER_JOIN_MONTHS'] = {};
               }
-              cfgsJoin['USER_JOIN_MONTHS'][String(newUser.id).trim()] = selectedMonthKey;
+              cfgsJoin['USER_JOIN_MONTHS'][String(newUser.id).trim()] = effectiveSaveMonth;
               setStored('monthly_configs', cfgsJoin);
               joinMonthsSyncObj = cfgsJoin['USER_JOIN_MONTHS'];
             }
@@ -25611,15 +25856,16 @@ function renderChatHubView() {
               newUser.name,
               newUser.team,
               newUser.grade,
-              newUser.baseTarget
+              newUser.baseTarget,
+              effectiveSaveMonth
             );
 
-            // V96: Always keep Duty Roster row for selectedMonthKey synced with Target Setup team/name!
-            const syncedRosterRowV96 = upsertRosterRowForTeamChangeV96(newUser, selectedMonthKey);
+            // V96/V107: Always keep Duty Roster row for effectiveSaveMonth synced with Target Setup team/name!
+            const syncedRosterRowV96 = upsertRosterRowForTeamChangeV96(newUser, effectiveSaveMonth);
 
             const logMeta = recordActivityLog(
               isNewAccount ? 'Created User ID' : 'Updated User ID',
-              (isNewAccount ? 'Created' : 'Updated') + ' ' + newUser.role.toUpperCase() + ' ID for ' + selectedMonthKey + ': ' + newUser.name + ' (' + newUser.id + '), Team: ' + newUser.team + ', Grade: ' + newUser.grade + ', Target: ৳' + newUser.baseTarget.toLocaleString()
+              (isNewAccount ? 'Created' : 'Updated') + ' ' + newUser.role.toUpperCase() + ' ID for ' + effectiveSaveMonth + ': ' + newUser.name + ' (' + newUser.id + '), Team: ' + newUser.team + ', Grade: ' + newUser.grade + ', Target: ৳' + newUser.baseTarget.toLocaleString()
             );
 
             if (currentUser && String(currentUser.id) === String(newUser.id) && !isEditingFutureMonthV96) {
@@ -25629,9 +25875,15 @@ function renderChatHubView() {
 
             closeModal('userModal');
             renderAppLayout();
-            showPortalToast('User ID Saved & Synced!', newUser.name + ' (' + newUser.id + ') updated for ' + selectedMonthKey + '!', 'success');
+            showPortalToast(
+              previewFutureSchedV107 ? `Scheduled for ${effectiveSaveMonth}!` : 'User ID Saved & Synced!',
+              previewFutureSchedV107
+                ? `${newUser.name} (${newUser.id}) scheduled for ${effectiveSaveMonth} — current month untouched!`
+                : `${newUser.name} (${newUser.id}) updated for ${effectiveSaveMonth}!`,
+              'success'
+            );
 
-            // V99: Send frozen past-month snapshots & secondary configs with skipRebuild:true (~0.2s, ZERO tab flashing or lock timeout!)
+            // V99/V107: Send frozen past-month snapshots & USER_JOIN_MONTHS FIRST with skipRebuild:true (~0.2s, ZERO tab flashing or lock timeout!)
             for (const snap of frozenSnaps) {
               await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: snap.monthKey, configJson: JSON.stringify(snap.configObj), skipRebuild: true }).catch(() => {});
             }
@@ -25647,7 +25899,7 @@ function renderChatHubView() {
                 ...userPayloadForSheet,
                 identityOnly: isIdentityOnlySheetSaveV100,
                 skipRebuild: isIdentityOnlySheetSaveV100 && monthMetricsChangedV99,
-                monthKey: isIdentityOnlySheetSaveV100 ? getEffectivePortalActiveMonthKeyStrV95() : selectedMonthKey,
+                monthKey: isIdentityOnlySheetSaveV100 ? getEffectivePortalActiveMonthKeyStrV95() : effectiveSaveMonth,
                 ...logMeta
               }).catch(() => {});
             }
