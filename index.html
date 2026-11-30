@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v124)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v126)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -372,6 +372,31 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      prepends an impossible-to-miss Non-Active Month Alert banner whenever modifying a Past or Future month;
      and handleSalesSubmit() guards brand-new entries for non-active months with a confirmation modal while
      keeping live-month submits 100% instant. Zero extra timers, zero slowness, pairs with appscript-v35.js.
+   - V124 DEEP BUG-SWEEP & EDGE-CASE HARDENING (V125 — ZERO APPS SCRIPT CHANGES, PAIRS WITH V35):
+     (1) Replaced FA Pro icon with free fa-triangle-exclamation in Non-Active Month Alert banner.
+     (2) Locked checkAndApplyAutoMonthRolloverV95() & handleCloudData() so Transferred agents stay on their
+     Last Working Month across 10:00 AM rollovers & live cloud syncs (never flipping to an empty future month).
+     (3) Scoped openConfirmWarningModal() Non-Active Month Alert to month-specific data edits only (skipping
+     global/self-month modals like Resign, Transfer, Roles, Mirror Sheet, Rename ID & Permanent Delete).
+     (4) Added Non-Active Month Guard to approveAndSaveAiRecords() for non-duplicate AI ERP imports into
+     Past/Future months (live-month imports remain 100% instant).
+     (5) Fixed Transferred agent Logout confirmation text, executeInstantLogout() attendance guard,
+     checkRosterDutyEndNotification() shift-end reminder skip, Leave & Absent Log badges/read-only actions
+     for Resigned/Transferred rows, cross-status cleanup when Resigning a Transferred agent, and Dark Mode
+     cyan/rose/amber border rules. Zero extra timers, zero feature compromise.
+   - FULL PORTAL-TO-SHEETS DYNAMIC SYNC & EDGE-CASE HARDENING (V126 + APPSCRIPT V36):
+     (1) Fixed Transfer & Resign dates when marking a prior Last Working Month (e.g. marking Nov 2026 on Dec 1)
+     to use the exact last day of that month (30/11/2026) via getEndOfMonthDateStrV126() instead of 01/MM/YYYY
+     or next-month today, keeping Attendance Copy & Former Staff dates 100% accurate.
+     (2) Fixed V60 unconfirmed-write protection for full-snapshot maps (RESIGNED_USERS, TRANSFERRED_USERS,
+     DEACTIVATED_USERS, DELETED_USERS, ROLE_PERMISSIONS, PORTAL_MASTER_CONFIG) to prevent 1-3s revert flicker.
+     (3) Clamped Drive Product modal default To Date to month-end when editing a past/future month.
+     (4) Restricted Transferred users' top-bar month picker strictly to <= transferredMonth; fixed Transfer
+     sheet-sync toast text; replaced remaining 2 FA Pro icons with Free fa-shield-halved & fa-star.
+     (5) Dynamic Team Rename now propagates into Monthly_Configs[mk].users & WA_mk.users (both Portal & Sheets)
+     with targetMonthKey; Cross-Channel Moves (FB <-> WA) in future/past months send crossChannelMove:true so
+     BOTH FB & WA tabs rebuild (zero ghost rows); Shift option Add/Remove sends skipRebuild:true (~0.2s sync);
+     and Deactivate/Delete pass targetMonthKey:selectedMonthKey. Pairs with appscript-v36.js.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -607,11 +632,16 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const lastAutoMonth = localStorage.getItem('gb_last_auto_month');
       if (lastAutoMonth !== portalActiveMonth) {
         localStorage.setItem('gb_last_auto_month', portalActiveMonth);
-        localStorage.setItem('gb_selected_month', portalActiveMonth);
-        selectedMonthKey = portalActiveMonth;
-        // V97: Refresh currentUser's team/channel/grade/target for the newly rolled-over month!
+        const isTransRollV125 = Boolean(currentUser && !isSuperAdmin(currentUser) && typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(currentUser));
+        const transLastMkRollV125 = isTransRollV125 ? getTransferredMonthKeyForUserV124(currentUser.id) : '';
+        const targetRollMkV125 = (isTransRollV125 && transLastMkRollV125 && compareMonthKeysV96(portalActiveMonth, transLastMkRollV125) > 0)
+          ? transLastMkRollV125
+          : portalActiveMonth;
+        localStorage.setItem('gb_selected_month', targetRollMkV125);
+        selectedMonthKey = targetRollMkV125;
+        // V97/V125: Refresh currentUser's team/channel/grade/target for targetRollMkV125!
         if (currentUser) {
-          currentUser = resolveEffectiveSessionUserV97(currentUser, portalActiveMonth);
+          currentUser = resolveEffectiveSessionUserV97(currentUser, targetRollMkV125);
           setStored('session_user', currentUser);
           if (currentUser.role === 'agent') {
             activeChannel = getChannelForTeam(currentUser.team);
@@ -668,6 +698,17 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       return `${String(mm).padStart(2, '0')}/${yy}`;
     }
 
+    function getEndOfMonthDateStrV126(mk) {
+      const clean = String(mk || selectedMonthKey || '').replace(/^WA_/, '').replace(/^'/, '').trim();
+      const parts = clean.split('/');
+      if (parts.length !== 2) return getTodayFormatted();
+      const mm = parseInt(parts[0], 10);
+      const yy = parseInt(parts[1], 10);
+      if (!mm || !yy || mm < 1 || mm > 12) return getTodayFormatted();
+      const lastDay = new Date(yy, mm, 0).getDate();
+      return `${String(lastDay).padStart(2, '0')}/${String(mm).padStart(2, '0')}/${yy}`;
+    }
+
     function getUserJoinMonthsStoreV96() {
       const configs = getStored('monthly_configs', {});
       return (configs['USER_JOIN_MONTHS'] && typeof configs['USER_JOIN_MONTHS'] === 'object')
@@ -716,7 +757,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const mObj = AVAILABLE_MONTHS.find(m => m.key === modalMk);
         const mLbl = mObj ? mObj.label : modalMk;
         hintEl.innerHTML = isFuture
-          ? `<i class="fa-solid fa-shield-check text-emerald-600 mr-1"></i>Scheduled for <strong>${mLbl}</strong> — Current month (${activeMk}) targets & rosters stay 100% untouched; login unlocks on <strong>01/${modalMk} at 10:00 AM</strong>.`
+          ? `<i class="fa-solid fa-shield-halved text-emerald-600 mr-1"></i>Scheduled for <strong>${mLbl}</strong> — Current month (${activeMk}) targets & rosters stay 100% untouched; login unlocks on <strong>01/${modalMk} at 10:00 AM</strong>.`
           : `<i class="fa-solid fa-bolt text-blue-600 mr-1"></i>Starts immediately in <strong>${mLbl}</strong> and auto-carries forward into every next month.`;
       }
       if (typeof window.refreshUserModalGradeOptionsAndPreview === 'function') {
@@ -1930,6 +1971,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           );
           postToSheet('SAVE_MONTHLY_CONFIG', {
             monthKey: 'DEACTIVATED_USERS',
+            targetMonthKey: selectedMonthKey,
             configJson: JSON.stringify(configs['DEACTIVATED_USERS']),
             ...logMeta
           }).catch(() => {});
@@ -1962,7 +2004,23 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           ? `${explicitDateMatchV124[2]}/${explicitDateMatchV124[3]}`
           : selectedMonthKey;
         const badgeLowV124 = String(badgeText || '').toLowerCase();
-        const skipGlobalNoticeV124 = badgeLowV124.includes('shift confirmation') || badgeLowV124.includes('logout') || badgeLowV124.includes('password');
+        const skipGlobalNoticeV124 = (
+          badgeLowV124.includes('shift confirmation') ||
+          badgeLowV124.includes('logout') ||
+          badgeLowV124.includes('password') ||
+          badgeLowV124.includes('resign') ||
+          badgeLowV124.includes('transfer') ||
+          badgeLowV124.includes('account activation') ||
+          badgeLowV124.includes('account deactivation') ||
+          badgeLowV124.includes('deletion & archive') ||
+          badgeLowV124.includes('employee id rename') ||
+          badgeLowV124.includes('role & access') ||
+          badgeLowV124.includes('critical access') ||
+          badgeLowV124.includes('role preset') ||
+          badgeLowV124.includes('base role') ||
+          badgeLowV124.includes('mirror sheet') ||
+          badgeLowV124.includes('custom group')
+        );
         if (!skipGlobalNoticeV124 && targetMkV124 && liveMkV124 && targetMkV124 !== liveMkV124) {
           const cmpMkV124 = compareMonthKeysV96(targetMkV124, liveMkV124);
           const isFutureMkV124 = cmpMkV124 > 0;
@@ -1971,8 +2029,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           const monthAlertBannerV124 = `
             <div class="mb-3 p-3 rounded-xl bg-rose-50 border-2 border-rose-400 text-rose-900">
               <div class="flex items-center gap-2 text-[11px] font-black uppercase tracking-wide text-rose-700">
-                <i class="fa-solid fa-calendar-exclamation text-rose-600 text-sm"></i>
-                <span>⚠️ Non-Active Month Alert (${isFutureMkV124 ? 'FUTURE MONTH' : 'PAST MONTH'}: ${targetLblV124})</span>
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                <span>Non-Active Month Alert (${isFutureMkV124 ? 'FUTURE MONTH' : 'PAST MONTH'}: ${targetLblV124})</span>
               </div>
               <p class="text-[11px] font-bold text-rose-800 mt-1 leading-snug">
                 Current live month is <strong>${liveLblV124}</strong>, but this change will be applied to <strong>${targetLblV124}</strong>. Please double-check the month before confirming!
@@ -3466,7 +3524,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             if (currentUser) {
               const myUpdated = mergedArr.find(u => String(u.id) === String(currentUser.id));
               if (myUpdated) {
-                currentUser = resolveEffectiveSessionUserV97(myUpdated, getEffectivePortalActiveMonthKeyStrV95());
+                const isTransCloudV125 = (!isSuperAdmin(myUpdated) && typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(myUpdated));
+                const transCloudMkV125 = isTransCloudV125 ? getTransferredMonthKeyForUserV124(myUpdated.id) : '';
+                currentUser = resolveEffectiveSessionUserV97(myUpdated, (isTransCloudV125 && transCloudMkV125) ? transCloudMkV125 : getEffectivePortalActiveMonthKeyStrV95());
                 setStored('session_user', currentUser);
               }
             }
@@ -3590,7 +3650,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     }
 
     function renderLogoutConfirmModal() {
-      const isAgent = currentUser && currentUser.role === 'agent';
+      const isAgent = currentUser && currentUser.role === 'agent' && !window.isCurrentSessionUserTransferredV124();
       return `
         <div id="logoutConfirmModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[65] flex items-center justify-center p-4">
           <div class="modal-card-anim bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 text-center">
@@ -3635,7 +3695,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       let logoutPayload = null;
 
       if (loggingOutUser) {
-        if (loggingOutUser.role === 'agent') {
+        if (loggingOutUser.role === 'agent' && !(typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(loggingOutUser))) {
           const today = getTodayFormatted();
           let attList = getStored('attendance_records', []);
           let rec = attList.find(a => String(a.userId) === String(loggingOutUser.id) && a.date === today);
@@ -3961,11 +4021,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                   const isNonLiveMkV124 = !isTransUsrHdr && liveMkHdrV124 && selectedMonthKey !== liveMkHdrV124;
                   const nonLiveTag = cmpHdrV124 > 0 ? 'FUTURE' : 'PAST';
                   const liveLblShort = (AVAILABLE_MONTHS.find(m => m.key === liveMkHdrV124) || { label: liveMkHdrV124 }).label.split(' ')[0];
+                  const transMaxMkHdrV126 = isTransUsrHdr ? getTransferredMonthKeyForUserV124(u.id) : '';
+                  const visibleMonthsHdrV126 = (isTransUsrHdr && transMaxMkHdrV126)
+                    ? AVAILABLE_MONTHS.filter(m => compareMonthKeysV96(m.key, transMaxMkHdrV126) <= 0)
+                    : AVAILABLE_MONTHS;
                   return `
                     <div class="h-8 inline-flex items-center gap-1.5 ${isNonLiveMkV124 ? 'bg-amber-100 border-2 border-amber-400 ring-2 ring-amber-400/30' : 'bg-blue-50/90 border border-blue-200/90'} px-2.5 rounded-xl shrink-0" title="${isNonLiveMkV124 ? `Viewing ${nonLiveTag} month (${selectedMonthKey}) — Current live month is ${liveMkHdrV124}` : "Switch month to view past performance history or set up next month's targets & roster"}">
                       <i class="fa-regular fa-calendar-days ${isNonLiveMkV124 ? 'text-amber-700' : 'text-blue-600'} text-[11px]"></i>
                       <select onchange="changeSelectedMonth(this.value)" class="bg-transparent text-[11px] font-black ${isNonLiveMkV124 ? 'text-amber-950' : 'text-blue-900'} focus:outline-none cursor-pointer">
-                        ${AVAILABLE_MONTHS.map(m => `<option value="${m.key}" ${m.key === selectedMonthKey ? 'selected' : ''}>${m.label}</option>`).join('')}
+                        ${visibleMonthsHdrV126.map(m => `<option value="${m.key}" ${m.key === selectedMonthKey ? 'selected' : ''}>${m.label}</option>`).join('')}
                       </select>
                       ${isNonLiveMkV124 ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[8px] font-black uppercase tracking-wider shrink-0">${nonLiveTag}</span>` : ''}
                     </div>
@@ -5675,8 +5739,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
       const fromEl = document.getElementById('dpFromDate');
       const toEl = document.getElementById('dpToDate');
+      const todayForDpV126 = getTodayFormatted();
+      const defaultToDpV126 = todayForDpV126.endsWith(selectedMonthKey) ? todayForDpV126 : getEndOfMonthDateStrV126(selectedMonthKey);
       if (fromEl) fromEl.value = getMonthStartDateInputVal(selectedMonthKey);
-      if (toEl) toEl.value = dateToInputVal(getTodayFormatted());
+      if (toEl) toEl.value = dateToInputVal(defaultToDpV126);
 
       onDriveProdModalAgentChange();
       openModal('driveProdModal');
@@ -11091,8 +11157,13 @@ function renderRankingAndComparison() {
                   </tr>
                 ` : ''}
                 ${filteredLeaves.map((lv, idx) => {
-                  const typeMeta = LEAVE_STATUS_TYPES.find(t => t.key === lv.leaveType) || LEAVE_STATUS_TYPES[0];
-                  const canEditLv = !isCurrentChannelReadOnlyForUser(u) && (hasFeatureAccess(u, 'feat_manage_all_sales') || String(lv.userId) === String(u.id));
+                  const isSyntheticStatusLvV125 = (lv.leaveType === 'Resigned' || lv.leaveType === 'Transferred');
+                  const typeMeta = lv.leaveType === 'Resigned'
+                    ? { key: 'Resigned', badge: 'bg-slate-900 text-amber-300 border-slate-700', icon: 'fa-door-open' }
+                    : (lv.leaveType === 'Transferred'
+                      ? { key: 'Transferred', badge: 'bg-cyan-100 text-cyan-900 border-cyan-300', icon: 'fa-right-left' }
+                      : (LEAVE_STATUS_TYPES.find(t => t.key === lv.leaveType) || LEAVE_STATUS_TYPES[0]));
+                  const canEditLv = !isSyntheticStatusLvV125 && !isCurrentChannelReadOnlyForUser(u) && (hasFeatureAccess(u, 'feat_manage_all_sales') || String(lv.userId) === String(u.id));
                   return `
                     <tr class="hover:bg-slate-50">
                       <td class="p-3.5 font-black text-slate-400">#${idx + 1}</td>
@@ -11126,7 +11197,7 @@ function renderRankingAndComparison() {
                           <button type="button" onclick="handleRevertLeaveRecord('${lv.userId}', '${String(lv.userName).replace(/'/g, "\\'")}', '${lv.date}')" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-extrabold text-[11px]" title="Remove Leave/Absent status">
                             <i class="fa-solid fa-trash-can"></i>
                           </button>
-                        ` : '-'}
+                        ` : (isSyntheticStatusLvV125 ? `<span class="text-[10px] font-extrabold text-slate-400">Target Setup & IDs</span>` : '-')}
                       </td>
                     </tr>
                   `;
@@ -14382,7 +14453,7 @@ function renderRankingAndComparison() {
                 ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-purple-100 text-purple-800"><i class="fa-solid fa-layer-group mr-1"></i>TILL-NOW TOTAL</span>`
                 : (r.isDuplicate
                   ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-200 text-amber-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>EXISTS IN SYSTEM</span>`
-                  : `<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800"><i class="fa-solid fa-sparkles mr-1"></i>NEW DATA</span>`))
+                  : `<span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800"><i class="fa-solid fa-star mr-1"></i>NEW DATA</span>`))
             }
           </td>
           <td class="p-2.5">
@@ -14644,6 +14715,28 @@ function renderRankingAndComparison() {
             executeAiApprovalCommit(approvedRows);
           },
           'Yes, Approve & Update',
+          true
+        );
+        return;
+      }
+
+      // V125: Non-Active Month Guard for brand-new (non-duplicate) AI ERP Imports
+      const liveMkAiV125 = getEffectivePortalActiveMonthKeyStrV95();
+      const nonLiveAiMonthsV125 = Array.from(new Set(approvedRows.map(r => {
+        const cleanD = String(r.date || '').replace('MONTHLY_PROD_', '').replace(/^'/, '').trim();
+        return cleanD.length >= 7 ? cleanD.slice(-7) : selectedMonthKey;
+      }).filter(mk => mk && liveMkAiV125 && mk !== liveMkAiV125)));
+      if (nonLiveAiMonthsV125.length > 0) {
+        const aiTargetMk = nonLiveAiMonthsV125[0];
+        const aiTargetLbl = (AVAILABLE_MONTHS.find(m => m.key === aiTargetMk) || { label: aiTargetMk }).label;
+        openConfirmWarningModal(
+          `AI Import ${approvedRows.length} Record(s) into ${aiTargetLbl}?`,
+          `You are about to import <strong>${approvedRows.length} AI-detected row(s)</strong> into <strong>${aiTargetLbl} (${nonLiveAiMonthsV125.join(', ')})</strong>.<br><br>Please confirm that this is the intended month before syncing to Portal & Google Sheets.`,
+          'AI Import Non-Active Month Warning',
+          () => {
+            executeAiApprovalCommit(approvedRows);
+          },
+          `Yes, Import to ${aiTargetLbl}`,
           true
         );
         return;
@@ -15147,7 +15240,7 @@ function renderRankingAndComparison() {
     }
 
     function checkRosterDutyEndNotification() {
-      if (!currentUser || currentUser.role !== 'agent') return;
+      if (!currentUser || currentUser.role !== 'agent' || window.isCurrentSessionUserTransferredV124()) return;
 
       const shiftInfo = getAgentTodayRosterShiftInfo(currentUser);
       // Point 4: If agent has Day Off (DO), no duty-end notification will be sent
@@ -21457,19 +21550,29 @@ function renderChatHubView() {
             if (!configs['DEACTIVATED_USERS'] || typeof configs['DEACTIVATED_USERS'] !== 'object') {
               configs['DEACTIVATED_USERS'] = {};
             }
+            if (!configs['TRANSFERRED_USERS'] || typeof configs['TRANSFERRED_USERS'] !== 'object') {
+              configs['TRANSFERRED_USERS'] = {};
+            }
 
             const nowStamp = getTodayFormatted() + ' ' + getNowTimeStr();
             const uidStr = String(targetId).trim();
             const prevSavedResignMk = getResignedMonthKeyForUserV96(uidStr);
             const zeroProdDeletedDates = [];
+            let clearedTransferredV125 = false;
 
             if (nextResignedState) {
+              if (configs['TRANSFERRED_USERS'][uidStr]) {
+                delete configs['TRANSFERRED_USERS'][uidStr];
+                clearedTransferredV125 = true;
+              }
+              const todayDResV126 = getTodayFormatted();
+              const resignDateForRecV126 = todayDResV126.endsWith(chosenResignMk) ? todayDResV126 : getEndOfMonthDateStrV126(chosenResignMk);
               configs['RESIGNED_USERS'][uidStr] = {
                 userId: uidStr,
                 userName: targetUser.name,
                 team: targetUser.team,
                 grade: targetUser.grade,
-                resignedDate: getTodayFormatted(),
+                resignedDate: resignDateForRecV126,
                 resignedMonth: chosenResignMk,
                 markedBy: currentUser.name,
                 at: nowStamp,
@@ -21534,6 +21637,13 @@ function renderChatHubView() {
               nextResignedState ? 'warning' : 'success'
             );
 
+            if (clearedTransferredV125) {
+              await postToSheet('SAVE_MONTHLY_CONFIG', {
+                monthKey: 'TRANSFERRED_USERS',
+                configJson: JSON.stringify(configs['TRANSFERRED_USERS']),
+                skipRebuild: true
+              }).catch(() => {});
+            }
             await postToSheet('SAVE_MONTHLY_CONFIG', {
               monthKey: 'DEACTIVATED_USERS',
               configJson: JSON.stringify(configs['DEACTIVATED_USERS']),
@@ -21658,7 +21768,7 @@ function renderChatHubView() {
 
             if (nextTransState) {
               const todayD = getTodayFormatted();
-              const transDateForRecord = todayD.endsWith(chosenTransMk) ? todayD : `01/${chosenTransMk}`;
+              const transDateForRecord = todayD.endsWith(chosenTransMk) ? todayD : getEndOfMonthDateStrV126(chosenTransMk);
               configs['TRANSFERRED_USERS'][uidStr] = {
                 name: targetUser.name,
                 team: targetUser.team,
@@ -24178,6 +24288,7 @@ function renderChatHubView() {
               team: targetUser.team,
               grade: targetUser.grade,
               baseTarget: targetUser.baseTarget,
+              targetMonthKey: selectedMonthKey,
               ...logMeta
             }).catch(() => {});
           }
@@ -26407,6 +26518,12 @@ function renderChatHubView() {
           border-color: rgba(6, 182, 212, 0.5) !important;
           color: #67e8f9 !important;
         }
+        html.gb-dark-mode .border-cyan-200, html.gb-dark-mode .border-cyan-300 {
+          border-color: rgba(34, 211, 238, 0.45) !important;
+        }
+        html.gb-dark-mode .border-rose-400 {
+          border-color: rgba(251, 113, 133, 0.6) !important;
+        }
         html.gb-dark-mode [class*="bg-slate-200/"] {
           background-color: rgba(15, 23, 42, 0.65) !important;
         }
@@ -27511,8 +27628,10 @@ function renderChatHubView() {
                 ...logMeta
               }).catch(() => {});
             }
+            // V126: Detect cross-channel move (FB <-> WA) in past/future months so Apps Script rebuilds BOTH channels (zero ghost rows!)
+            const isCrossChMoveV126 = Boolean(prevUserInMonthV99 && getChannelForTeam(prevUserInMonthV99.team) !== getChannelForTeam(newUser.team));
             // Trigger sheet rebuild on effKey whenever SAVE_USER didn't rebuild this month (e.g. future-month edit)!
-            await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: saveUserWillRebuildMonth }).catch(() => {});
+            await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: saveUserWillRebuildMonth, crossChannelMove: isCrossChMoveV126 }).catch(() => {});
             if (otherConfigObj) {
               await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: otherKey, configJson: JSON.stringify(otherConfigObj), skipRebuild: true }).catch(() => {});
             }
@@ -27592,7 +27711,8 @@ function renderChatHubView() {
             if (isEditingCurrentMonthV96) {
               await postToSheet('SAVE_USER', { ...updatedUsrObj, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
             }
-            await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: isEditingCurrentMonthV96 }).catch(() => {});
+            const isQuickAssignCrossChV126 = Boolean(getChannelForTeam(targetUser.team) !== getChannelForTeam(cleanNewTeam));
+            await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: isEditingCurrentMonthV96, crossChannelMove: isQuickAssignCrossChV126 }).catch(() => {});
             if (otherConfigObj) {
               await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: otherKey, configJson: JSON.stringify(otherConfigObj), skipRebuild: true }).catch(() => {});
             }
@@ -31136,7 +31256,7 @@ function renderChatHubView() {
         }
         mc.teams[chVal].push(nameVal);
         const logMeta = recordActivityLog('Added New Team', `Created new ${chVal} team: ${nameVal}`);
-        await window.savePortalMasterConfigV59(mc, logMeta);
+        await window.savePortalMasterConfigV59(mc, { targetMonthKey: selectedMonthKey, ...logMeta });
         renderAppLayout();
         openModal('masterPortalSettingsModal');
         showPortalToast('New Team Created!', `"${nameVal}" added to ${chVal} Channel across Portal & Google Sheets.`, 'success');
@@ -31204,6 +31324,36 @@ function renderChatHubView() {
         let roster = getStored('roster_records', []).map(r => (r.monthKey === selectedMonthKey && normalizeTeamNameAlias(r.team) === oldName) ? { ...r, team: cleanNew } : r);
         setStored('roster_records', roster);
 
+        // V126: Also update Monthly_Configs[selectedMonthKey] & WA_ + local lock overrides so old team never ghosts back!
+        const cfgsRenameV126 = { ...getStored('monthly_configs', {}) };
+        [selectedMonthKey, `WA_${selectedMonthKey}`].forEach(cMk => {
+          if (cfgsRenameV126[cMk] && cfgsRenameV126[cMk].users && typeof cfgsRenameV126[cMk].users === 'object') {
+            Object.keys(cfgsRenameV126[cMk].users).forEach(uid => {
+              const uo = cfgsRenameV126[cMk].users[uid];
+              if (uo && normalizeTeamNameAlias(uo.team) === oldName) {
+                uo.team = cleanNew;
+                uo.updatedTs = Date.now();
+              }
+            });
+          }
+        });
+        setStored('monthly_configs', cfgsRenameV126);
+        try {
+          if (typeof window.getLocalUserEditsLockStore === 'function') {
+            const lkStore = window.getLocalUserEditsLockStore();
+            [selectedMonthKey, '__GLOBAL_USERS__'].forEach(lkKey => {
+              if (lkStore[lkKey] && typeof lkStore[lkKey] === 'object') {
+                Object.keys(lkStore[lkKey]).forEach(uid => {
+                  if (lkStore[lkKey][uid] && normalizeTeamNameAlias(lkStore[lkKey][uid].team) === oldName) {
+                    lkStore[lkKey][uid].team = cleanNew;
+                  }
+                });
+              }
+            });
+            localStorage.setItem('gb_persistent_user_edits_v54', JSON.stringify(lkStore));
+          }
+        } catch (eLkRen) {}
+
         if (dashboardScope === oldName) dashboardScope = cleanNew;
         if (monthlyPerfTeamScope === oldName) monthlyPerfTeamScope = cleanNew;
         if (driveProdTeamScope === oldName) driveProdTeamScope = cleanNew;
@@ -31211,7 +31361,7 @@ function renderChatHubView() {
         if (missingReportsTeamScope === oldName) missingReportsTeamScope = cleanNew;
 
         const logMeta = recordActivityLog('Renamed Team', `Renamed ${chKey} team "${oldName}" → "${cleanNew}"`);
-        await window.savePortalMasterConfigV59(mc, { renameFrom: oldName, renameTo: cleanNew, ...logMeta });
+        await window.savePortalMasterConfigV59(mc, { renameFrom: oldName, renameTo: cleanNew, targetMonthKey: selectedMonthKey, ...logMeta });
         renderAppLayout();
         openModal('masterPortalSettingsModal');
         showPortalToast('Team Renamed & Synced!', `"${oldName}" renamed to "${cleanNew}" across Portal & Google Sheets.`, 'success');
@@ -31228,7 +31378,7 @@ function renderChatHubView() {
         const mc = window.getPortalMasterConfigV59();
         mc.teams[chKey] = mc.teams[chKey].filter(t => t !== teamName);
         const logMeta = recordActivityLog('Removed Team', `Removed empty ${chKey} team: ${teamName}`);
-        await window.savePortalMasterConfigV59(mc, logMeta);
+        await window.savePortalMasterConfigV59(mc, { targetMonthKey: selectedMonthKey, ...logMeta });
         renderAppLayout();
         openModal('masterPortalSettingsModal');
         showPortalToast('Team Removed', `"${teamName}" removed from ${chKey} Channel.`, 'warning');
@@ -31255,7 +31405,7 @@ function renderChatHubView() {
             if (doIdx !== -1) mc.shifts.splice(doIdx, 0, val);
             else mc.shifts.push(val);
             const logMeta = recordActivityLog('Added Duty Shift Option', `Added custom roster shift time: ${val}`);
-            await window.savePortalMasterConfigV59(mc, logMeta);
+            await window.savePortalMasterConfigV59(mc, { skipRebuild: true, ...logMeta });
             renderAppLayout();
             openModal('masterPortalSettingsModal');
             showPortalToast('Shift Time Added!', `"${val}" is now available in Duty Roster dropdowns.`, 'success');
@@ -31275,7 +31425,7 @@ function renderChatHubView() {
             const mc = window.getPortalMasterConfigV59();
             mc.shifts = mc.shifts.filter(s => s !== shiftVal);
             const logMeta = recordActivityLog('Removed Duty Shift Option', `Removed roster shift time: ${shiftVal}`);
-            await window.savePortalMasterConfigV59(mc, logMeta);
+            await window.savePortalMasterConfigV59(mc, { skipRebuild: true, ...logMeta });
             renderAppLayout();
             openModal('masterPortalSettingsModal');
             showPortalToast('Shift Removed', `"${shiftVal}" removed from Duty Roster options.`, 'warning');
@@ -31644,6 +31794,9 @@ function renderChatHubView() {
                         }
                       });
                       res.monthlyConfigs[mk] = cldMap;
+                    } else if (['RESIGNED_USERS', 'TRANSFERRED_USERS', 'DEACTIVATED_USERS', 'DELETED_USERS', 'ROLE_PERMISSIONS', 'PORTAL_MASTER_CONFIG'].includes(mk)) {
+                      // V126: Full-snapshot map keys must replace stale cloud object directly so deleted keys (Undo Resign / Revert Transfer / Activate) never flicker back!
+                      res.monthlyConfigs[mk] = pendingObj;
                     } else {
                       res.monthlyConfigs[mk] = { ...(res.monthlyConfigs[mk] || {}), ...pendingObj };
                     }
@@ -31677,7 +31830,8 @@ function renderChatHubView() {
                     ? defJob.monthKeys.map(m => String(m || '').trim()).filter(Boolean)
                     : [String(defJob.monthKey).trim()];
                   setTimeout(async () => {
-                    showPortalToast(`Syncing ${targetMks123.join(' & ')} Sheets...`, `Resign confirmed — updating Master & Mirror Sheets for ${targetMks123.join(' & ')}.`, 'success');
+                    const actionLblV126 = (defJob.waitMetaKey === 'CFG_TRANSFERRED_USERS') ? 'Transfer' : 'Resign';
+                    showPortalToast(`Syncing ${targetMks123.join(' & ')} Sheets...`, `${actionLblV126} confirmed — updating Master & Mirror Sheets for ${targetMks123.join(' & ')}.`, 'success');
                     for (let mIdx = 0; mIdx < targetMks123.length; mIdx++) {
                       const tMk = targetMks123[mIdx];
                       await postToSheet('REBUILD_SHEETS', { date: `01/${tMk}`, monthKey: tMk }).catch(() => {});
