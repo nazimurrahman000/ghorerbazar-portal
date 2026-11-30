@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v120)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v121)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -332,6 +332,14 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (2) Hardened zeroProdDeletedDates check inside handleToggleUserResignedStatus to sum ALL active
      products (including future custom 7th/8th+ products & extraProductsJson) before auto-deleting a
      0-kg MONTHLY_PROD_ row. Zero extra timers, zero slowness, 100% backward-compatible with appscript-v33.js.
+   - DUTY ROSTER LOCKED VIEW BY DEFAULT & EXPLICIT EDIT MODE TOGGLE (V121):
+     Duty Roster now opens in safe View-Only (Locked) mode by default even for TLs / Super Admin so
+     accidental clicks or scrolling can never change shifts or trigger Release. Authorized users
+     (feat_edit_roster & non-read-only channel) click "Edit Roster" in the header to unlock shift
+     dropdowns, inline name editing, and Release actions; saving (via openConfirmWarningModal) or
+     discarding automatically re-locks to clean View Mode, and clicking "Exit Edit" with unsaved
+     edits prompts a confirmation modal. Preserves V59 Manage Shifts hook, V114-V116 filter/copy
+     toolbar, zero extra timers, zero slowness, and 100% compatibility with appscript-v33.js.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -2714,6 +2722,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function changeSelectedMonth(newMonthKey) {
       selectedMonthKey = newMonthKey;
       localStorage.setItem('gb_selected_month', newMonthKey);
+      window.rosterEditModeActiveV121 = false;
       renderAppLayout();
     }
 
@@ -3578,6 +3587,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         window.rosterViewChannelV109 = 'AUTO';
         window.rosterViewTeamV109 = 'AUTO';
         window.rosterFilterShiftV109 = 'ALL';
+        window.rosterEditModeActiveV121 = false;
       } else if (tab === 'attendance') {
         logsFilterScope = 'ALL';
       } else if (tab === 'monthly_perf') {
@@ -6913,6 +6923,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function renderDutyRosterView() {
       const u = currentUser;
       const isEditable = hasFeatureAccess(u, 'feat_edit_roster');
+      const pendingCountForMonthV121 = Object.keys(pendingRosterEditsMap).filter(k => k.startsWith(selectedMonthKey + '_')).length;
+      const canEverEditRosterV121 = isEditable && !isCurrentChannelReadOnlyForUser(u);
+      const isRosterEditUnlockedV121 = canEverEditRosterV121 && (Boolean(window.rosterEditModeActiveV121) || pendingCountForMonthV121 > 0);
 
       // Keep local Roster filters synced when top-bar Channel or Month changes
       if (window._lastTopBarChannelForRosterV109 !== activeChannel) {
@@ -7394,7 +7407,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
               return matchesActiveShiftFilterV113(info.shift);
             })
           : allTeamRows;
-        const canEditThisTeam = isEditable && !isCurrentChannelReadOnlyForUser(u) && (isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(teamName));
+        const canEditThisTeam = isRosterEditUnlockedV121 && (isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(teamName));
         const teamSumAll = computeRosterSummary(allTeamRows, false);
         const isMyOwnTeamCard = myOwnTeamRaw && teamName === myOwnTeamRaw;
 
@@ -7501,19 +7514,36 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       return `
         <div class="space-y-4">
           ${(() => {
-            const pendingCount = Object.keys(pendingRosterEditsMap).filter(k => k.startsWith(selectedMonthKey + '_')).length;
+            const pendingCount = pendingCountForMonthV121;
+            const headerBorderCls = pendingCount > 0
+              ? 'border-2 border-amber-400 bg-amber-50/40'
+              : (isRosterEditUnlockedV121 ? 'border-2 border-blue-400 bg-blue-50/30' : 'border-slate-200');
             return `
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-4 rounded-2xl border ${pendingCount > 0 ? 'border-2 border-amber-400 bg-amber-50/40' : 'border-slate-200'}">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-4 rounded-2xl border ${headerBorderCls}">
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-black text-slate-900">
                   <i class="fa-solid fa-calendar-week ${chMeta.colorClass} mr-2"></i>${activeTeamFilter !== 'ALL' ? activeTeamFilter : chMeta.name} — Duty Roster (${monthTitle})
                 </h2>
+                ${isRosterEditUnlockedV121 ? `
+                  <span class="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-black uppercase tracking-wide inline-flex items-center gap-1 shadow-xs">
+                    <i class="fa-solid fa-unlock text-[9px]"></i> Edit Mode ON
+                  </span>
+                ` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                ${(isEditable && !isCurrentChannelReadOnlyForUser(u)) ? `
+                ${canEverEditRosterV121 ? `
                   <button type="button" onclick="handleAddCustomRosterRowPrompt()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 cursor-pointer transition-all">
                     <i class="fa-solid fa-user-plus"></i> + Add Member
                   </button>
+                  ${!isRosterEditUnlockedV121 ? `
+                    <button type="button" onclick="window.toggleRosterEditModeV121(true)" class="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 cursor-pointer transition-all" title="Unlock Duty Roster to edit shifts, names, or release members">
+                      <i class="fa-solid fa-pen-to-square"></i> Edit Roster
+                    </button>
+                  ` : (pendingCount === 0 ? `
+                    <button type="button" onclick="window.toggleRosterEditModeV121(false)" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black shadow-sm flex items-center gap-1.5 cursor-pointer transition-all" title="Lock Duty Roster back to View-Only mode">
+                      <i class="fa-solid fa-lock"></i> Exit Edit
+                    </button>
+                  ` : '')}
                 ` : ''}
                 ${pendingCount > 0 ? `
                   <span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-black animate-pulse">
@@ -8126,13 +8156,43 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       );
     }
 
+    window.rosterEditModeActiveV121 = false;
+    window.toggleRosterEditModeV121 = function(forceState) {
+      if (!currentUser || !hasFeatureAccess(currentUser, 'feat_edit_roster') || isCurrentChannelReadOnlyForUser(currentUser)) return;
+      const nextState = (typeof forceState === 'boolean') ? forceState : !window.rosterEditModeActiveV121;
+      if (!nextState) {
+        const pendingKeys = Object.keys(pendingRosterEditsMap).filter(k => k.startsWith(selectedMonthKey + '_'));
+        if (pendingKeys.length > 0) {
+          openConfirmWarningModal(
+            `Discard ${pendingKeys.length} Unsaved Roster Change(s)?`,
+            `You have <strong>${pendingKeys.length} unsaved edit(s)</strong> in Duty Roster (${selectedMonthKey}). Exiting Edit Mode will discard them. Click <strong>No, Cancel</strong> if you want to save them instead.`,
+            'Unsaved Roster Changes',
+            () => {
+              discardPendingRosterChanges();
+            },
+            'Yes, Discard & Lock',
+            false
+          );
+          return;
+        }
+      }
+      window.rosterEditModeActiveV121 = nextState;
+      renderAppLayout();
+      showPortalToast(
+        nextState ? 'Roster Edit Mode Enabled' : 'Duty Roster Locked',
+        nextState ? 'You can now edit shifts, names, or release members. Click Save Roster Changes when done.' : 'Returned to safe View-Only mode.',
+        nextState ? 'warning' : 'success'
+      );
+    };
+
     function discardPendingRosterChanges() {
       Object.keys(pendingRosterEditsMap).forEach(k => {
         if (k.startsWith(selectedMonthKey + '_')) delete pendingRosterEditsMap[k];
       });
       window._pendingRosterEditSeqV97 = (window._pendingRosterEditSeqV97 || 0) + 1;
+      window.rosterEditModeActiveV121 = false;
       renderAppLayout();
-      showPortalToast('Changes Discarded', 'Reverted unsaved Duty Roster edits.', 'warning');
+      showPortalToast('Changes Discarded', 'Reverted unsaved Duty Roster edits and locked view.', 'warning');
     }
 
     function confirmAndSaveAllRosterChanges() {
@@ -8156,6 +8216,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             delete pendingRosterEditsMap[`${selectedMonthKey}_${row.id}`];
           }
           setStored('roster_records', savedList); markLocalUserOrConfigMutatedNow();
+          window.rosterEditModeActiveV121 = false;
 
           const detailedChanges = changedRows.map(r => r.isDeleted ? `Deleted ${r.name} (${r.id})` : `${r.name} (${r.id}): Sat=${r.sat}, Sun=${r.sun}, Mon=${r.mon}, Tue=${r.tue}, Wed=${r.wed}, Thu=${r.thu}, Fri=${r.fri}`).join(' | ');
           const logMeta = recordActivityLog('Updated Duty Roster', `[${ getActiveChannelMeta().name }] Modified by ${currentUser.name}: ${detailedChanges} (${selectedMonthKey})`);
