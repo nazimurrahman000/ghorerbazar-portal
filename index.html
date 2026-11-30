@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v119)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v120)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -324,6 +324,14 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      Incentive Tab 100% Taka-for-Taka for ALL agents (including 100%+ Extra KG / 500gm cash bonuses,
      exact threshold check without rounding drift, custom Entry %, and custom Drive Products). Zero
      changes to sync, timers, other tabs, formulas, or Apps Script.
+   - DEEP AUDIT EDGE-CASE HARDENING (V120):
+     (1) Moved gb_deferred_sheet_rebuild_v118 dispatch in V60 handleCloudData to execute AFTER
+     _origHandleCloudDataV60(res) (so base gb_pending_sales_queue deletions are cleared before checking
+     delStillPending) and guarded V68 clientVer ETag attachment with !hasDeferredRebuildV118 so a
+     deferred next-month REBUILD_SHEETS can NEVER be skipped by an unchanged:true poll.
+     (2) Hardened zeroProdDeletedDates check inside handleToggleUserResignedStatus to sum ALL active
+     products (including future custom 7th/8th+ products & extraProductsJson) before auto-deleting a
+     0-kg MONTHLY_PROD_ row. Zero extra timers, zero slowness, 100% backward-compatible with appscript-v33.js.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -21155,8 +21163,16 @@ function renderChatHubView() {
                 if (!dStr.startsWith('MONTHLY_PROD_')) return true;
                 const recMk = dStr.replace('MONTHLY_PROD_', '').trim();
                 if (compareMonthKeysV96(recMk, chosenResignMk) > 0) {
-                  const prodSum = (Number(sr.ajwa) || 0) + (Number(sr.pinkSalt) || 0) + (Number(sr.blackGarlic) || 0) +
-                                  (Number(sr.sunHoney) || 0) + (Number(sr.bsHoney) || 0) + (Number(sr.gawaGhee) || 0);
+                  let prodSum = (Number(sr.ajwa) || 0) + (Number(sr.pinkSalt) || 0) + (Number(sr.blackGarlic) || 0) +
+                                (Number(sr.sunHoney) || 0) + (Number(sr.bsHoney) || 0) + (Number(sr.gawaGhee) || 0);
+                  try {
+                    const recProds = getAllConfiguredProductsForMonth(recMk) || {};
+                    Object.keys(recProds).forEach(pk => { prodSum += (Number(sr[pk]) || 0); });
+                    if (sr.extraProductsJson) {
+                      const exObj = typeof sr.extraProductsJson === 'string' ? JSON.parse(sr.extraProductsJson) : sr.extraProductsJson;
+                      if (exObj && typeof exObj === 'object') Object.values(exObj).forEach(v => { prodSum += (Number(v) || 0); });
+                    }
+                  } catch (eCustSum120) {}
                   if (prodSum <= 0) {
                     zeroProdDeletedDates.push(dStr);
                     return false;
@@ -31060,7 +31076,10 @@ function renderChatHubView() {
             });
             if (mapChanged) window.saveVerifiedMetaWritesV60(map);
           }
-          // V118: Dispatch any deferred next-month REBUILD_SHEETS the instant its prerequisite config & deletions are 100% confirmed!
+        }
+        const _v60BaseResult = _origHandleCloudDataV60(res);
+        // V118/V120: Dispatch deferred next-month REBUILD_SHEETS AFTER base handleCloudData clears confirmed deletions
+        if (res && res.status === 'success') {
           try {
             const rawDef = localStorage.getItem('gb_deferred_sheet_rebuild_v118');
             if (rawDef) {
@@ -31087,7 +31106,7 @@ function renderChatHubView() {
             }
           } catch (eDefCheck118) {}
         }
-        return _origHandleCloudDataV60(res);
+        return _v60BaseResult;
       };
 
       // Flush any unconfirmed Leave/Swap/Roster/User/Config writes via sendBeacon if tab is closed/reloaded!
@@ -34085,11 +34104,13 @@ function renderChatHubView() {
         // Attach clientVer ETag ONLY when we already have a full snapshot AND zero unconfirmed pending writes!
         const hasPendingSales = (typeof window.getUnconfirmedSheetWriteCountV56 === 'function') ? (window.getUnconfirmedSheetWriteCountV56() > 0) : false;
         const hasPendingMeta = (typeof window.getPendingMetaWriteCountV60 === 'function') ? (window.getPendingMetaWriteCountV60() > 0) : false;
+        let hasDeferredRebuildV118 = false;
+        try { hasDeferredRebuildV118 = Boolean(localStorage.getItem('gb_deferred_sheet_rebuild_v118')); } catch (eDefV68) {}
 
         if (isManualSync && canForceFreshSyncV80) {
           window._autoReconcileCfgTsV78 = {};
           pingQuery += `&forceFresh=1`;
-        } else if (window._hasReceivedFullCloudSyncV68 && window._lastCloudDataVersionV68 && !hasPendingSales && !hasPendingMeta) {
+        } else if (window._hasReceivedFullCloudSyncV68 && window._lastCloudDataVersionV68 && !hasPendingSales && !hasPendingMeta && !hasDeferredRebuildV118) {
           pingQuery += `&clientVer=${encodeURIComponent(window._lastCloudDataVersionV68)}`;
         }
 
