@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v115)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v116)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -292,6 +292,13 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      Reduced the blank gap below the Shift header line in WhatsApp Attendance Report copy from 2
      blank rows to 1 crisp blank row (including edge case when all members are Absent). Zero changes
      to sync, formulas, timers, other tabs, dark mode CSS, or Apps Script.
+   - DUTY ROSTER CLEAN AGENT PANEL — HIDE ADMIN FILTER & COPY TOOLBAR FOR AGENTS (V116):
+     Restricted the Duty Roster Filter & Attendance Copy toolbar (Channel/Team/Date/Shift/TL filters,
+     Copy button & Preview/Absent drawer) to TL / Admin / Supervisor panels only
+     (canUseRosterFilterAndCopyBar = !isAgentRole || canViewAll(u) || isEditable). Agents now see a
+     clean, clutter-free Duty Roster with their own team pinned #1, YOU badge, Today highlight (only
+     when viewing current month), and Summary table. Zero changes to sync, formulas, timers, other
+     tabs, dark mode CSS, or Apps Script.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -6885,6 +6892,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
       // Option 2: All Teams open by default, logged-in user's own team ALWAYS pinned #1 at the top!
       const isAgentRole = u && u.role === 'agent';
+      const canUseRosterFilterAndCopyBar = !isAgentRole || canViewAll(u) || isEditable;
       const myOwnTeamRaw = (u && u.role !== 'supervisor') ? normalizeTeamNameAlias(u.team) : '';
       const myOwnChannel = myOwnTeamRaw ? getChannelForTeam(myOwnTeamRaw) : 'FACEBOOK';
 
@@ -6908,7 +6916,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
       const defaultTeamForView = 'ALL';
       let activeTeamFilter = 'ALL';
-      if (window.rosterViewTeamV109 !== 'AUTO' && window.rosterViewTeamV109 !== 'ALL' && effChTeams.includes(window.rosterViewTeamV109)) {
+      if (canUseRosterFilterAndCopyBar && window.rosterViewTeamV109 !== 'AUTO' && window.rosterViewTeamV109 !== 'ALL' && effChTeams.includes(window.rosterViewTeamV109)) {
         activeTeamFilter = window.rosterViewTeamV109;
       }
 
@@ -7006,7 +7014,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         else if (grp === 'NIGHT') nightGroupCount++;
       });
 
-      const activeShiftFilter = (window.rosterFilterShiftV109 && window.rosterFilterShiftV109 !== 'ALL')
+      const activeShiftFilter = (canUseRosterFilterAndCopyBar && window.rosterFilterShiftV109 && window.rosterFilterShiftV109 !== 'ALL')
         ? window.rosterFilterShiftV109
         : 'ALL';
       const isShiftFilterActive = activeShiftFilter !== 'ALL';
@@ -7220,7 +7228,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
       // Clean Collapsible Preview & Quick Present/Absent Drawer (100% synced with the main filter bar — zero duplicate controls!)
       let attendancePreviewDrawerHtml = '';
-      if (window.rosterShowAttendanceCopyV113) {
+      if (canUseRosterFilterAndCopyBar && window.rosterShowAttendanceCopyV113) {
         const isDOView = (activeShiftFilter === 'DO');
         attendancePreviewDrawerHtml = `
           <div class="card-dynamic p-4 border-2 border-emerald-300 bg-white space-y-3">
@@ -7360,7 +7368,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                     <th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap w-20">ID</th>
                     <th class="px-3 py-2.5 border border-slate-200 text-left whitespace-nowrap min-w-[205px]">Name</th>
                     ${dayLabels.map((dl, di) => {
-                      const isSelDay = days[di] === activeDayKey;
+                      const isSelDay = (canUseRosterFilterAndCopyBar || isPickedDateToday) && (days[di] === activeDayKey);
                       return `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap min-w-[98px] ${isSelDay ? 'bg-blue-100 text-blue-800' : ''}">
                         <span>${dl}</span>
                         ${isSelDay ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">${isPickedDateToday ? 'TODAY' : 'DAY'}</span>` : ''}
@@ -7393,7 +7401,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                           ${(isShiftFilterActive && effInfo.isSwapped) ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black shrink-0" title="Swapped on ${activeDateStr} from ${effInfo.baseShift}">Swapped</span>` : ''}
                         </div>
                       </td>
-                      ${days.map(d => renderShiftCell(r, d, canEditThisTeam, d === activeDayKey)).join('')}
+                      ${days.map(d => renderShiftCell(r, d, canEditThisTeam, (canUseRosterFilterAndCopyBar || isPickedDateToday) && (d === activeDayKey))).join('')}
                       ${canEditThisTeam ? `
                       <td class="px-2 py-1.5 border border-slate-200 text-center whitespace-nowrap">
                         ${!r.isTL ? `
@@ -7478,7 +7486,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             `;
           })()}
 
-          <!-- V114 Unified Single-Row Filter & 1-Click Copy Bar (Filter First -> Copy Exact Filtered Attendance!) -->
+          <!-- V114/V116 Unified Single-Row Filter & 1-Click Copy Bar (TL / Admin / Supervisor Only — Hidden from Agents!) -->
+          ${canUseRosterFilterAndCopyBar ? `
           <div class="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
             <!-- Left: Clean Unified Filters (Channel + Team + Date + Shift + TL) -->
             <div class="flex flex-wrap items-center gap-2">
@@ -7546,6 +7555,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
               </button>
             </div>
           </div>
+          ` : ''}
 
           ${attendancePreviewDrawerHtml}
 
@@ -7574,7 +7584,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
               <thead class="bg-slate-100 font-extrabold text-slate-800">
                 <tr>
                   <th class="p-2 border border-slate-200 text-left">Shift</th>
-                  ${dayLabels.map((dl, di) => `<th class="p-2 border border-slate-200 ${days[di] === activeDayKey ? 'bg-blue-100 text-blue-800' : ''}">${dl.slice(0, 3)}</th>`).join('')}
+                  ${dayLabels.map((dl, di) => `<th class="p-2 border border-slate-200 ${((canUseRosterFilterAndCopyBar || isPickedDateToday) && days[di] === activeDayKey) ? 'bg-blue-100 text-blue-800' : ''}">${dl.slice(0, 3)}</th>`).join('')}
                 </tr>
               </thead>
               <tbody class="font-bold text-slate-800">
@@ -7600,7 +7610,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 <tr>
                   <th class="p-2 border border-slate-200">Duty Time</th>
                   <th class="p-2 border border-slate-200">Duty Shift</th>
-                  ${dayLabels.map((dl, di) => `<th class="p-2 border border-slate-200 ${days[di] === activeDayKey ? 'bg-blue-100 text-blue-800' : ''}">${dl}</th>`).join('')}
+                  ${dayLabels.map((dl, di) => `<th class="p-2 border border-slate-200 ${((canUseRosterFilterAndCopyBar || isPickedDateToday) && days[di] === activeDayKey) ? 'bg-blue-100 text-blue-800' : ''}">${dl}</th>`).join('')}
                 </tr>
               </thead>
               <tbody class="font-bold text-slate-700">
