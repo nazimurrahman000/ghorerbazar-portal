@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v108)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v109)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -243,6 +243,13 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      min-w-[88px]) and agent name inputs (min-w-[185px]) so every shift time (7:00 AM, 9:00 AM,
      10:00 AM, 3:00 PM, Night, DO) and full agent name displays 100% cleanly without clipping or
      squeezing. Zero changes to any logic, sync, formula, timer, other tab, or Apps Script.
+   - DUTY ROSTER SMART CHANNEL / TEAM / DATE / SHIFT LIVE FINDER (V109):
+     Added clean UI-only filter controls inside Duty Roster: (1) Channel & Team pills (All Channels,
+     All Facebook, All WhatsApp + individual teams) without disturbing other tabs; (2) Date picker,
+     1-click Today button, and Sat–Fri weekday pills; (3) Live Shift counter pills (All, 7:00 AM,
+     9:00 AM, 10:00 AM, 3:00 PM, Night, DO + custom shifts) with swap awareness, Include TL toggle,
+     compact Who's On Duty spotlight card, and 1-click Copy WhatsApp List. Zero changes to sync,
+     formulas, timers, other tabs, or Apps Script.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -6698,9 +6705,137 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       );
     }
 
+    // V109: Pure UI-only state & helpers for Duty Roster Channel/Team/Date/Shift Live Finder
+    window.rosterViewChannelV109 = window.rosterViewChannelV109 || 'AUTO';
+    window.rosterViewTeamV109 = window.rosterViewTeamV109 || 'ALL';
+    window.rosterFilterDateV109 = window.rosterFilterDateV109 || '';
+    window.rosterFilterShiftV109 = window.rosterFilterShiftV109 || 'ALL';
+    window.rosterFilterIncludeTLV109 = (typeof window.rosterFilterIncludeTLV109 === 'boolean') ? window.rosterFilterIncludeTLV109 : true;
+    window._lastTopBarChannelForRosterV109 = window._lastTopBarChannelForRosterV109 || null;
+    window._lastMonthKeyForRosterV109 = window._lastMonthKeyForRosterV109 || null;
+    window._lastRosterShiftCopyTextV109 = '';
+
+    window.setRosterViewChannelV109 = function(chKey) {
+      if (currentUser && currentUser.role === 'agent') return;
+      window.rosterViewChannelV109 = ['ALL_CHANNELS', 'FACEBOOK', 'WHATSAPP'].includes(chKey) ? chKey : 'AUTO';
+      window.rosterViewTeamV109 = 'ALL';
+      renderAppLayout();
+    };
+
+    window.setRosterViewTeamV109 = function(teamName) {
+      window.rosterViewTeamV109 = teamName || 'ALL';
+      renderAppLayout();
+    };
+
+    window.setRosterFilterDateInputV109 = function(inputVal) {
+      if (!inputVal) return;
+      const dStr = inputValToDateStr(inputVal);
+      window.rosterFilterDateV109 = dStr;
+      renderAppLayout();
+    };
+
+    window.setRosterFilterTodayV109 = function() {
+      window.rosterFilterDateV109 = getTodayFormatted();
+      renderAppLayout();
+    };
+
+    window.setRosterFilterWeekdayV109 = function(targetDayKey) {
+      const jsDayMap = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+      const targetJsDay = jsDayMap[targetDayKey];
+      if (targetJsDay === undefined) return;
+      const parts = String(selectedMonthKey || '').split('/');
+      const mm = parseInt(parts[0], 10);
+      const yy = parseInt(parts[1], 10);
+      if (!mm || !yy) return;
+
+      // Anchor around currently picked date (if in selectedMonthKey) or Today (if in selectedMonthKey), else 1st of selectedMonthKey
+      const curStr = window.rosterFilterDateV109 || getTodayFormatted();
+      let anchorDate = null;
+      if (curStr.endsWith(selectedMonthKey)) {
+        const cp = curStr.split('/');
+        anchorDate = new Date(parseInt(cp[2], 10), parseInt(cp[1], 10) - 1, parseInt(cp[0], 10));
+      } else {
+        anchorDate = new Date(yy, mm - 1, 1);
+      }
+
+      // Search same Sat-Fri week first, then nearest day in selectedMonthKey
+      let chosen = null;
+      for (let delta = 0; delta <= 6; delta++) {
+        const c1 = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() + delta);
+        if (c1.getMonth() === mm - 1 && c1.getDay() === targetJsDay) { chosen = c1; break; }
+        const c2 = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() - delta);
+        if (c2.getMonth() === mm - 1 && c2.getDay() === targetJsDay) { chosen = c2; break; }
+      }
+      if (!chosen) {
+        for (let d = 1; d <= 7; d++) {
+          const c3 = new Date(yy, mm - 1, d);
+          if (c3.getDay() === targetJsDay) { chosen = c3; break; }
+        }
+      }
+      if (chosen) {
+        window.rosterFilterDateV109 = `${String(chosen.getDate()).padStart(2, '0')}/${String(chosen.getMonth() + 1).padStart(2, '0')}/${chosen.getFullYear()}`;
+      }
+      renderAppLayout();
+    };
+
+    window.setRosterFilterShiftV109 = function(shiftVal) {
+      const clean = String(shiftVal || 'ALL').trim();
+      if (clean !== 'ALL' && window.rosterFilterShiftV109 === clean) {
+        window.rosterFilterShiftV109 = 'ALL';
+      } else {
+        window.rosterFilterShiftV109 = clean;
+      }
+      renderAppLayout();
+    };
+
+    window.toggleRosterFilterIncludeTLV109 = function(checked) {
+      window.rosterFilterIncludeTLV109 = Boolean(checked);
+      renderAppLayout();
+    };
+
+    window.resetRosterFiltersV109 = function() {
+      window.rosterViewChannelV109 = 'AUTO';
+      window.rosterViewTeamV109 = 'ALL';
+      window.rosterFilterDateV109 = '';
+      window.rosterFilterShiftV109 = 'ALL';
+      window.rosterFilterIncludeTLV109 = true;
+      renderAppLayout();
+    };
+
+    window.copyFilteredRosterShiftListV109 = function() {
+      const txt = window._lastRosterShiftCopyTextV109 || '';
+      if (!txt) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+          showPortalToast('Duty List Copied!', 'Ready to paste directly into WhatsApp or Chat.', 'success');
+        }).catch(() => {
+          showPortalToast('Copy Failed', 'Please allow clipboard permission in your browser.', 'warning');
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showPortalToast('Duty List Copied!', 'Ready to paste directly into WhatsApp or Chat.', 'success'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    };
+
     function renderDutyRosterView() {
       const u = currentUser;
       const isEditable = hasFeatureAccess(u, 'feat_edit_roster');
+
+      // Keep local Roster filters automatically synced when top-bar Channel or Month changes
+      if (window._lastTopBarChannelForRosterV109 !== activeChannel) {
+        window._lastTopBarChannelForRosterV109 = activeChannel;
+        window.rosterViewChannelV109 = 'AUTO';
+        window.rosterViewTeamV109 = 'ALL';
+      }
+      if (window._lastMonthKeyForRosterV109 !== selectedMonthKey) {
+        window._lastMonthKeyForRosterV109 = selectedMonthKey;
+        window.rosterFilterDateV109 = '';
+      }
+
       const allRosterRawV96 = getRosterForMonth(selectedMonthKey);
       const allUsersMapRosterV96 = new Map(getUsersForMonth(selectedMonthKey, true).map(usr => [String(usr.id).trim(), usr]));
       // V96: Exclude Resigned & Deactivated accounts from active Duty Roster tables & Work Force counts
@@ -6709,10 +6844,153 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const uRec = allUsersMapRosterV96.get(String(r.id).trim());
         return !uRec || !isUserAccountDeactivated(uRec);
       });
-      const roster = allRoster.filter(r => activeChannel === 'ALL_CHANNELS' || getChannelForTeam(r.team) === activeChannel);
+
       const days = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
       const dayLabels = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-      const chMeta = getActiveChannelMeta();
+      const jsDayToRosterKey = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      const dayKeyToFullLabel = { sat: 'Saturday', sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday' };
+
+      // Resolve effective Channel & Team filter for Roster tab (agents strictly locked to own channel)
+      const isAgentRole = u && u.role === 'agent';
+      const effRosterCh = isAgentRole
+        ? getChannelForTeam(u.team)
+        : (window.rosterViewChannelV109 === 'AUTO' ? activeChannel : window.rosterViewChannelV109);
+      const effChMeta = CHANNEL_META[effRosterCh] || getActiveChannelMeta();
+      const effChTeams = getDynamicTeamsForChannel(effRosterCh);
+      const activeTeamFilter = (window.rosterViewTeamV109 !== 'ALL' && effChTeams.includes(window.rosterViewTeamV109))
+        ? window.rosterViewTeamV109
+        : 'ALL';
+
+      // Resolve selected Date & Day-of-Week (defaults to Today if inside selectedMonthKey, else 01/MM/YYYY)
+      const todayStr = getTodayFormatted();
+      const activeDateStr = (window.rosterFilterDateV109 && /^\d{2}\/\d{2}\/\d{4}$/.test(window.rosterFilterDateV109))
+        ? window.rosterFilterDateV109
+        : (todayStr.endsWith(selectedMonthKey) ? todayStr : `01/${selectedMonthKey}`);
+      const dParts = activeDateStr.split('/');
+      const activeDateObj = new Date(parseInt(dParts[2], 10), parseInt(dParts[1], 10) - 1, parseInt(dParts[0], 10));
+      const activeDayKey = jsDayToRosterKey[activeDateObj.getDay()] || 'sat';
+      const activeDayLabel = dayKeyToFullLabel[activeDayKey] || 'Saturday';
+      const isPickedDateToday = (activeDateStr === todayStr);
+      const activeDateInputVal = `${dParts[2]}-${dParts[1]}-${dParts[0]}`;
+
+      // Helper: Resolve effective shift on activeDateStr (includes Same-Day Shift Swaps & Duty Swaps if date is in selectedMonthKey!)
+      const activeDateInSelectedMonth = activeDateStr.endsWith(selectedMonthKey);
+      const sameDaySwapsMapV109 = (activeDateInSelectedMonth && typeof window.getSameDayShiftSwapsStoreForMonth === 'function')
+        ? (window.getSameDayShiftSwapsStoreForMonth(selectedMonthKey) || {})
+        : {};
+      const dutySwapsMapV109 = (activeDateInSelectedMonth && typeof window.getDutySwapsStoreForMonth === 'function')
+        ? (window.getDutySwapsStoreForMonth(selectedMonthKey) || {})
+        : {};
+
+      function getRowShiftOnActiveDateV109(row) {
+        const uid = String(row.id || '').trim();
+        const baseShift = String(row[activeDayKey] || '3:00 PM').trim();
+        if (activeDateInSelectedMonth) {
+          const sw = sameDaySwapsMapV109[`${uid}_${activeDateStr}`];
+          if (sw && !sw.isRemoved && sw.newShift) {
+            return { shift: String(sw.newShift).trim(), isSwapped: true, baseShift };
+          }
+          const dKeys = Object.keys(dutySwapsMapV109);
+          for (let i = 0; i < dKeys.length; i++) {
+            const dsw = dutySwapsMapV109[dKeys[i]];
+            if (dsw && !dsw.isRemoved && String(dsw.workingUserId || '').trim() === uid && String(dsw.coveredDate || '').trim() === activeDateStr && dsw.coveredShift) {
+              return { shift: String(dsw.coveredShift).trim(), isSwapped: true, baseShift };
+            }
+          }
+        }
+        return { shift: baseShift, isSwapped: false, baseShift };
+      }
+
+      // Scoped roster for channel & optional team
+      const channelRoster = allRoster.filter(r => effRosterCh === 'ALL_CHANNELS' || getChannelForTeam(r.team) === effRosterCh);
+      const activeTeamsRoster = channelRoster.filter(r => {
+        const tn = normalizeTeamNameAlias(r.team);
+        if (!effChTeams.includes(tn)) return false;
+        if (activeTeamFilter !== 'ALL' && tn !== activeTeamFilter) return false;
+        return true;
+      });
+      const includeTLV109 = window.rosterFilterIncludeTLV109 !== false;
+      const shiftPoolRows = includeTLV109
+        ? activeTeamsRoster
+        : activeTeamsRoster.filter(r => !r.isTL && !ALL_TL_IDS_SET.has(String(r.id)));
+
+      // Compute exact per-shift counts for activeDateStr across current Channel/Team filter
+      const configuredShifts = (window.getActiveShiftOptionsV59 ? window.getActiveShiftOptionsV59() : SHIFT_OPTIONS).slice();
+      const shiftCountsMap = {};
+      configuredShifts.forEach(s => { shiftCountsMap[s] = 0; });
+      const rowShiftCache = new Map();
+      shiftPoolRows.forEach(r => {
+        const info = getRowShiftOnActiveDateV109(r);
+        rowShiftCache.set(String(r.id), info);
+        if (shiftCountsMap[info.shift] === undefined) {
+          shiftCountsMap[info.shift] = 0;
+          configuredShifts.push(info.shift);
+        }
+        shiftCountsMap[info.shift]++;
+      });
+
+      const activeShiftFilter = (window.rosterFilterShiftV109 && window.rosterFilterShiftV109 !== 'ALL')
+        ? window.rosterFilterShiftV109
+        : 'ALL';
+      const isShiftFilterActive = activeShiftFilter !== 'ALL';
+
+      const visibleShiftPills = configuredShifts.filter(sh => {
+        if (sh === '9:00 AM' && effRosterCh === 'FACEBOOK' && (shiftCountsMap[sh] || 0) === 0) return false;
+        return true;
+      });
+
+      function getShiftPillVisualV109(sh, isSelected) {
+        const up = String(sh || '').toUpperCase();
+        if (up === 'DO') {
+          return {
+            icon: 'fa-bed',
+            cls: isSelected
+              ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
+              : 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100'
+          };
+        }
+        if (up.includes('NIGHT') || up.includes('11:00')) {
+          return {
+            icon: 'fa-moon',
+            cls: isSelected
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+              : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+          };
+        }
+        if (up.includes('7:00') || up.includes('9:00')) {
+          return {
+            icon: 'fa-sun',
+            cls: isSelected
+              ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+              : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+          };
+        }
+        if (up.includes('10:00')) {
+          return {
+            icon: 'fa-clock',
+            cls: isSelected
+              ? 'bg-cyan-600 text-white border-cyan-600 shadow-sm'
+              : 'bg-cyan-50 text-cyan-800 border-cyan-200 hover:bg-cyan-100'
+          };
+        }
+        if (up.includes('3:00')) {
+          return {
+            icon: 'fa-cloud-sun',
+            cls: isSelected
+              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+              : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
+          };
+        }
+        return {
+          icon: 'fa-business-time',
+          cls: isSelected
+            ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
+            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+        };
+      }
+
+      const roster = channelRoster;
+      const chMeta = effChMeta;
 
       function computeRosterSummary(rows, excludeTL) {
         const filtered = excludeTL ? rows.filter(r => !r.isTL && !ALL_TL_IDS_SET.has(String(r.id))) : rows;
@@ -6738,17 +7016,18 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         return counts;
       }
 
-      const combinedAll = computeRosterSummary(roster, false);
-      const combinedNoTL = computeRosterSummary(roster, true);
+      const combinedAll = computeRosterSummary(activeTeamsRoster, false);
+      const combinedNoTL = computeRosterSummary(activeTeamsRoster, true);
 
-      function renderShiftCell(row, dKey, canEditRow) {
+      function renderShiftCell(row, dKey, canEditRow, isHighlightCol) {
         const val = row[dKey] || '3:00 PM';
         const cellClass = val === 'DO' ? 'roster-do' : (val === 'Night' ? 'roster-night' : 'text-slate-700 font-semibold');
+        const hiRing = isHighlightCol ? 'ring-2 ring-inset ring-blue-500/60' : '';
         if (!canEditRow) {
-          return `<td class="px-2.5 py-2 border border-slate-200 text-center text-xs whitespace-nowrap min-w-[92px] ${cellClass}">${val}</td>`;
+          return `<td class="px-2.5 py-2 border border-slate-200 text-center text-xs whitespace-nowrap min-w-[92px] ${cellClass} ${hiRing}">${val}</td>`;
         }
         return `
-          <td class="px-1.5 py-1.5 border border-slate-200 text-center whitespace-nowrap min-w-[98px] ${cellClass}">
+          <td class="px-1.5 py-1.5 border border-slate-200 text-center whitespace-nowrap min-w-[98px] ${cellClass} ${hiRing}">
             <select onchange="handleRosterShiftChange('${row.id}', '${dKey}', this.value)" class="w-full min-w-[88px] px-1 py-0.5 bg-transparent text-center text-xs font-bold focus:outline-none cursor-pointer">
               ${(window.getActiveShiftOptionsV59 ? window.getActiveShiftOptionsV59() : SHIFT_OPTIONS).map(opt => `<option value="${opt}" ${opt === val ? 'selected' : ''}>${opt}</option>`).join('')}
             </select>
@@ -6768,49 +7047,60 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         return `
           <div class="card-dynamic overflow-hidden mt-3">
             <div class="bg-slate-100 px-4 py-2 border-b border-slate-200 font-black text-xs text-slate-800 text-center uppercase">${title}</div>
-            <table class="w-full text-[11px] text-center border-collapse">
-              <thead class="bg-slate-50 font-extrabold text-slate-600">
-                <tr>
-                  <th class="p-1.5 border border-slate-200">Duty Time</th>
-                  <th class="p-1.5 border border-slate-200">Duty Shift</th>
-                  ${dayLabels.map(dl => `<th class="p-1.5 border border-slate-200">${dl}</th>`).join('')}
-                </tr>
-              </thead>
-              <tbody class="font-bold text-slate-700">
-                ${rowsSpec.map(rs => `
+            <div class="overflow-x-auto">
+              <table class="w-full text-[11px] text-center border-collapse">
+                <thead class="bg-slate-50 font-extrabold text-slate-600">
                   <tr>
-                    <td class="p-1.5 border border-slate-200">${rs.time}</td>
-                    <td class="p-1.5 border border-slate-200">${rs.shift}</td>
-                    ${days.map(d => `<td class="p-1.5 border border-slate-200">${sumObj[rs.key][d]}</td>`).join('')}
+                    <th class="p-1.5 border border-slate-200">Duty Time</th>
+                    <th class="p-1.5 border border-slate-200">Duty Shift</th>
+                    ${dayLabels.map((dl, i) => `<th class="p-1.5 border border-slate-200 ${days[i] === activeDayKey ? 'bg-blue-50 text-blue-700' : ''}">${dl}</th>`).join('')}
                   </tr>
-                `).join('')}
-                <tr class="bg-emerald-50 font-black text-emerald-800">
-                  <td colspan="2" class="p-1.5 border border-slate-200">Active Work Force (Excl. DO)</td>
-                  ${days.map(d => `<td class="p-1.5 border border-slate-200">${sumObj.morning[d] + sumObj.nineAm[d] + sumObj.general[d] + sumObj.evening[d] + sumObj.night[d]}</td>`).join('')}
-                </tr>
-                <tr class="bg-slate-100 font-black text-slate-900">
-                  <td colspan="2" class="p-1.5 border border-slate-200">In Total</td>
-                  ${days.map(d => `<td class="p-1.5 border border-slate-200">${sumObj.morning[d] + sumObj.nineAm[d] + sumObj.general[d] + sumObj.evening[d] + sumObj.night[d] + sumObj.doCount[d]}</td>`).join('')}
-                </tr>
-              </tbody>
-            </table>
+                </thead>
+                <tbody class="font-bold text-slate-700">
+                  ${rowsSpec.map(rs => `
+                    <tr>
+                      <td class="p-1.5 border border-slate-200">${rs.time}</td>
+                      <td class="p-1.5 border border-slate-200">${rs.shift}</td>
+                      ${days.map(d => `<td class="p-1.5 border border-slate-200 ${d === activeDayKey ? 'bg-blue-50/40 font-black' : ''}">${sumObj[rs.key][d]}</td>`).join('')}
+                    </tr>
+                  `).join('')}
+                  <tr class="bg-emerald-50 font-black text-emerald-800">
+                    <td colspan="2" class="p-1.5 border border-slate-200">Active Work Force (Excl. DO)</td>
+                    ${days.map(d => `<td class="p-1.5 border border-slate-200">${sumObj.morning[d] + sumObj.nineAm[d] + sumObj.general[d] + sumObj.evening[d] + sumObj.night[d]}</td>`).join('')}
+                  </tr>
+                  <tr class="bg-slate-100 font-black text-slate-900">
+                    <td colspan="2" class="p-1.5 border border-slate-200">In Total</td>
+                    ${days.map(d => `<td class="p-1.5 border border-slate-200">${sumObj.morning[d] + sumObj.nineAm[d] + sumObj.general[d] + sumObj.evening[d] + sumObj.night[d] + sumObj.doCount[d]}</td>`).join('')}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         `;
       }
 
       function renderRosterTeamBlock(teamName, bannerTitle, headerBgClass) {
-        const teamRows = roster.filter(r => normalizeTeamNameAlias(r.team) === teamName);
+        const allTeamRows = roster.filter(r => normalizeTeamNameAlias(r.team) === teamName);
+        const teamRows = isShiftFilterActive
+          ? allTeamRows.filter(r => {
+              if (!includeTLV109 && (r.isTL || ALL_TL_IDS_SET.has(String(r.id)))) return false;
+              const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
+              return info.shift === activeShiftFilter;
+            })
+          : allTeamRows;
         // A TL can edit shifts / release members in their OWN team (or Nazim can edit all teams)
         const canEditThisTeam = isEditable && !isCurrentChannelReadOnlyForUser(u) && (isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(teamName));
-        const teamSumAll = computeRosterSummary(teamRows, false);
-        const teamSumAgents = computeRosterSummary(teamRows, true);
+        const teamSumAll = computeRosterSummary(allTeamRows, false);
+        const teamSumAgents = computeRosterSummary(allTeamRows, true);
 
         return `
           <div class="space-y-3">
             <div class="card-dynamic overflow-hidden">
-              <div class="${headerBgClass} text-white px-4 py-2.5 font-black text-xs text-center uppercase tracking-wider flex items-center justify-between">
+              <div class="${headerBgClass} text-white px-4 py-2.5 font-black text-xs text-center uppercase tracking-wider flex items-center justify-between gap-2">
                 <span>${bannerTitle}</span>
-                <span class="px-2.5 py-0.5 rounded bg-white/20 text-[10px]">${teamRows.length} Members</span>
+                <span class="px-2.5 py-0.5 rounded bg-white/20 text-[10px]">
+                  ${isShiftFilterActive ? `${teamRows.length} / ${allTeamRows.length} on ${activeShiftFilter} (${activeDayLabel.slice(0, 3)})` : `${allTeamRows.length} Members`}
+                </span>
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-xs border-collapse">
@@ -6819,24 +7109,39 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                       <th class="px-2 py-2.5 border border-slate-200 whitespace-nowrap w-10">Sl.</th>
                       <th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap w-20">ID</th>
                       <th class="px-3 py-2.5 border border-slate-200 text-left whitespace-nowrap min-w-[205px]">Name</th>
-                      ${dayLabels.map(dl => `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap min-w-[98px]">${dl}</th>`).join('')}
+                      ${dayLabels.map((dl, di) => {
+                        const isSelDay = days[di] === activeDayKey;
+                        return `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap min-w-[98px] ${isSelDay ? 'bg-blue-100 text-blue-800' : ''}">
+                          <span>${dl}</span>
+                          ${isSelDay ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">${isPickedDateToday ? 'TODAY' : 'DAY'}</span>` : ''}
+                        </th>`;
+                      }).join('')}
                       ${canEditThisTeam ? `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap">Release / Action</th>` : ''}
                     </tr>
                   </thead>
                   <tbody>
-                    ${teamRows.map((r, idx) => `
+                    ${teamRows.length === 0 ? `
+                      <tr>
+                        <td colspan="${canEditThisTeam ? 11 : 10}" class="px-4 py-5 text-center text-xs font-bold text-slate-400">
+                          No members in ${teamName} scheduled for <strong class="text-slate-700">${activeShiftFilter}</strong> on <strong>${cleanDisplayDate(activeDateStr)} (${activeDayLabel})</strong>.
+                        </td>
+                      </tr>
+                    ` : teamRows.map((r, idx) => {
+                      const effInfo = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
+                      return `
                       <tr class="${r.isTL ? 'bg-amber-50/80 font-extrabold' : 'hover:bg-slate-50/60'}">
                         <td class="px-2 py-2 border border-slate-200 text-center font-bold text-slate-400">${idx + 1}</td>
                         <td class="px-2.5 py-2 border border-slate-200 text-center font-mono font-bold whitespace-nowrap">${r.id}</td>
                         <td class="px-3 py-2 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
-                          <div class="flex items-center gap-1">
+                          <div class="flex items-center gap-1.5">
                             ${canEditThisTeam
                               ? `<input type="text" value="${r.name}" onchange="handleRosterFieldEdit('${r.id}', 'name', this.value)" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-600 focus:outline-none text-xs font-bold w-full min-w-[185px]">`
                               : `<span>${r.name}</span>`}
                             ${r.isTL ? '<span class="text-[10px] text-emerald-700 font-black shrink-0">(TL)</span>' : ''}
+                            ${(isShiftFilterActive && effInfo.isSwapped) ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black shrink-0" title="Swapped on ${activeDateStr} from ${effInfo.baseShift}">Swapped</span>` : ''}
                           </div>
                         </td>
-                        ${days.map(d => renderShiftCell(r, d, canEditThisTeam)).join('')}
+                        ${days.map(d => renderShiftCell(r, d, canEditThisTeam, d === activeDayKey)).join('')}
                         ${canEditThisTeam ? `
                         <td class="px-2 py-1.5 border border-slate-200 text-center whitespace-nowrap">
                           ${!r.isTL ? `
@@ -6846,17 +7151,19 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                           ` : `<span class="text-[10px] font-bold text-slate-400">Team Leader</span>`}
                         </td>` : ''}
                       </tr>
-                    `).join('')}
+                    `; }).join('')}
+                    ${!isShiftFilterActive ? `
                     <tr class="bg-slate-900 text-white font-black text-xs">
                       <td colspan="3" class="px-3 py-2.5 border border-slate-700 text-amber-300 uppercase">${teamName} Active Work Force</td>
                       ${days.map(d => `<td class="px-2 py-2.5 border border-slate-700 text-center text-emerald-300">${teamSumAll.morning[d] + teamSumAll.nineAm[d] + teamSumAll.general[d] + teamSumAll.evening[d] + teamSumAll.night[d]}</td>`).join('')}
                       ${canEditThisTeam ? `<td class="border border-slate-700"></td>` : ''}
                     </tr>
+                    ` : ''}
                   </tbody>
                 </table>
               </div>
             </div>
-            ${getChannelForTeam(teamName) === 'FACEBOOK' ? renderTeamSummaryTable(`${teamName} — Roster Summary`, teamSumAgents, false) : ''}
+            ${(!isShiftFilterActive && getChannelForTeam(teamName) === 'FACEBOOK') ? renderTeamSummaryTable(`${teamName} — Roster Summary`, teamSumAgents, false) : ''}
           </div>
         `;
       }
@@ -6871,12 +7178,108 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         return !allActiveTeamNames.includes(t) || isPendingOrFloatingAgent(usr);
       });
 
-      const fbTeamsToRender = (activeChannel === 'ALL_CHANNELS' || activeChannel === 'FACEBOOK') ? getDynamicTeamsForChannel('FACEBOOK') : [];
-      const waTeamsToRender = (activeChannel === 'ALL_CHANNELS' || activeChannel === 'WHATSAPP') ? getDynamicTeamsForChannel('WHATSAPP') : [];
+      const fbAllTeams = getDynamicTeamsForChannel('FACEBOOK');
+      const waAllTeams = getDynamicTeamsForChannel('WHATSAPP');
+      const fbTeamsToRender = (effRosterCh === 'ALL_CHANNELS' || effRosterCh === 'FACEBOOK')
+        ? fbAllTeams.filter(tn => activeTeamFilter === 'ALL' || tn === activeTeamFilter)
+        : [];
+      const waTeamsToRender = (effRosterCh === 'ALL_CHANNELS' || effRosterCh === 'WHATSAPP')
+        ? waAllTeams.filter(tn => activeTeamFilter === 'ALL' || tn === activeTeamFilter)
+        : [];
+
+      // Build Live "Who's On Duty" Spotlight Card & WhatsApp copy text when a specific shift is selected
+      let dutySpotlightHtml = '';
+      if (isShiftFilterActive) {
+        const matchedRowsAll = shiftPoolRows.filter(r => {
+          const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
+          return info.shift === activeShiftFilter;
+        });
+        const orderedDisplayTeams = [...fbTeamsToRender, ...waTeamsToRender];
+        const copyLines = [
+          `📋 ${activeTeamFilter !== 'ALL' ? activeTeamFilter : effChMeta.name} — ${activeShiftFilter} Duty (${cleanDisplayDate(activeDateStr)}, ${activeDayLabel})`,
+          `Total: ${matchedRowsAll.length} ${includeTLV109 ? 'Members' : 'Agents'}`
+        ];
+        const teamCardsHtml = orderedDisplayTeams.map(tn => {
+          const tMatches = matchedRowsAll.filter(r => normalizeTeamNameAlias(r.team) === tn);
+          if (tMatches.length === 0) return '';
+          copyLines.push(`\n• ${tn} (${tMatches.length}):`);
+          tMatches.forEach((m, i) => {
+            const info = rowShiftCache.get(String(m.id)) || getRowShiftOnActiveDateV109(m);
+            copyLines.push(`  ${i + 1}. ${m.name} (${m.id})${m.isTL ? ' [TL]' : ''}${info.isSwapped ? ' [Swapped]' : ''}`);
+          });
+          return `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase text-white ${getTeamBannerHeaderColor(tn)}">${tn}</span>
+                <span class="text-[11px] font-black text-slate-700">${tMatches.length} ${tMatches.length === 1 ? 'Person' : 'People'}</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${tMatches.map(m => {
+                  const info = rowShiftCache.get(String(m.id)) || getRowShiftOnActiveDateV109(m);
+                  return `
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border ${m.isTL ? 'border-amber-300' : 'border-slate-200'} text-[11px] font-bold text-slate-800 shadow-2xs">
+                      <span class="font-mono text-[10px] text-slate-400">${m.id}</span>
+                      <span>${m.name}</span>
+                      ${m.isTL ? '<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black">TL</span>' : ''}
+                      ${info.isSwapped ? '<span class="px-1 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black">Swap</span>' : ''}
+                    </span>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).filter(Boolean).join('');
+
+        window._lastRosterShiftCopyTextV109 = copyLines.join('\n');
+        const visMeta = getShiftPillVisualV109(activeShiftFilter, true);
+
+        dutySpotlightHtml = `
+          <div class="card-dynamic p-4 border-2 border-blue-200 bg-white space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-xl text-xs font-black inline-flex items-center gap-1.5 ${visMeta.cls}">
+                  <i class="fa-solid ${visMeta.icon}"></i> ${activeShiftFilter} Duty
+                </span>
+                <span class="text-xs font-black text-slate-900">
+                  ${activeTeamFilter !== 'ALL' ? activeTeamFilter : effChMeta.fullTitle} • ${cleanDisplayDate(activeDateStr)} (${activeDayLabel}${isPickedDateToday ? ' — Today' : ''})
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">
+                  ${matchedRowsAll.length} ${includeTLV109 ? 'Members' : 'Agents'} Found
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                ${matchedRowsAll.length > 0 ? `
+                <button type="button" onclick="window.copyFilteredRosterShiftListV109()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer shadow-2xs">
+                  <i class="fa-regular fa-copy"></i> Copy List
+                </button>
+                ` : ''}
+                <button type="button" onclick="window.setRosterFilterShiftV109('ALL')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer">
+                  <i class="fa-solid fa-table"></i> Full 7-Day View
+                </button>
+              </div>
+            </div>
+            ${matchedRowsAll.length === 0 ? `
+              <p class="text-xs font-bold text-slate-400 text-center py-3">No members found for <strong>${activeShiftFilter}</strong> on ${cleanDisplayDate(activeDateStr)} (${activeDayLabel}) in this filter.</p>
+            ` : `
+              <div class="grid grid-cols-1 ${orderedDisplayTeams.length > 1 ? 'lg:grid-cols-2' : ''} gap-3">
+                ${teamCardsHtml}
+              </div>
+            `}
+          </div>
+        `;
+      } else {
+        window._lastRosterShiftCopyTextV109 = '';
+      }
+
+      const hasAnyCustomRosterFilter = (
+        (!isAgentRole && window.rosterViewChannelV109 !== 'AUTO') ||
+        activeTeamFilter !== 'ALL' ||
+        isShiftFilterActive ||
+        !includeTLV109
+      );
 
       return `
-        <div class="space-y-5">
-          ${isSupervisor(u) ? renderSupervisorQuickChannelTeamBar('ALL', "setDashboardScope") : ""}
+        <div class="space-y-4">
           ${(() => {
             const pendingCount = Object.keys(pendingRosterEditsMap).filter(k => k.startsWith(selectedMonthKey + '_')).length;
             return `
@@ -6910,6 +7313,95 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             `;
           })()}
 
+          <!-- V109 Smart Channel, Team, Date & Live Shift Finder Bar -->
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+            <!-- Row 1: Channel & Team Quick Filter -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-2">
+                ${!isAgentRole ? `
+                <div class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button type="button" onclick="window.setRosterViewChannelV109('ALL_CHANNELS')" class="px-3 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-all ${effRosterCh === 'ALL_CHANNELS' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                    <i class="fa-solid fa-layer-group text-[10px]"></i> All Channels
+                  </button>
+                  <button type="button" onclick="window.setRosterViewChannelV109('FACEBOOK')" class="px-3 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-all ${effRosterCh === 'FACEBOOK' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                    <i class="fa-brands fa-facebook-f text-[10px]"></i> All Facebook
+                  </button>
+                  <button type="button" onclick="window.setRosterViewChannelV109('WHATSAPP')" class="px-3 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-all ${effRosterCh === 'WHATSAPP' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                    <i class="fa-brands fa-whatsapp text-xs"></i> All WhatsApp
+                  </button>
+                </div>
+                ` : ''}
+
+                <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button type="button" onclick="window.setRosterViewTeamV109('ALL')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all ${activeTeamFilter === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                    All Teams (${effChTeams.length})
+                  </button>
+                  ${effChTeams.map(tn => `
+                    <button type="button" onclick="window.setRosterViewTeamV109('${tn}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all ${activeTeamFilter === tn ? getTeamBannerHeaderColor(tn) + ' text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                      ${tn}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              ${hasAnyCustomRosterFilter ? `
+                <button type="button" onclick="window.resetRosterFiltersV109()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer">
+                  <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset Filters
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Row 2: Date Picker + Today + Sat–Fri Quick Day Switcher -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="h-8 inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-2.5 rounded-xl">
+                  <i class="fa-regular fa-calendar text-blue-600 text-xs"></i>
+                  <input type="date" value="${activeDateInputVal}" onchange="window.setRosterFilterDateInputV109(this.value)" class="bg-transparent text-xs font-black text-blue-950 focus:outline-none cursor-pointer" title="Select any date to see exact shifts (including swaps)">
+                </div>
+                <button type="button" onclick="window.setRosterFilterTodayV109()" class="h-8 px-3 rounded-xl text-[11px] font-black inline-flex items-center gap-1 cursor-pointer border transition-all ${isPickedDateToday ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700'}">
+                  <i class="fa-solid fa-calendar-day text-[10px]"></i> Today
+                </button>
+                <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  ${days.map((dk, di) => `
+                    <button type="button" onclick="window.setRosterFilterWeekdayV109('${dk}')" class="px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${dk === activeDayKey ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                      ${dayLabels[di].slice(0, 3)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-700 cursor-pointer select-none">
+                <input type="checkbox" ${includeTLV109 ? 'checked' : ''} onchange="window.toggleRosterFilterIncludeTLV109(this.checked)" class="rounded accent-blue-600 cursor-pointer">
+                <span>Include TL</span>
+              </label>
+            </div>
+
+            <!-- Row 3: Live Shift Filter Pills with Exact Headcount for Selected Day -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100">
+              <span class="text-[10px] font-black uppercase text-slate-400 mr-1">
+                <i class="fa-solid fa-filter text-blue-600 mr-1"></i>${activeDayLabel.slice(0, 3)} (${cleanDisplayDate(activeDateStr).slice(0, 6)}) Shift:
+              </span>
+              <button type="button" onclick="window.setRosterFilterShiftV109('ALL')" class="px-3 py-1.5 rounded-xl text-[11px] font-black border inline-flex items-center gap-1.5 cursor-pointer transition-all ${!isShiftFilterActive ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                <span>All Shifts</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] ${!isShiftFilterActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}">${shiftPoolRows.length}</span>
+              </button>
+              ${visibleShiftPills.map(sh => {
+                const cnt = shiftCountsMap[sh] || 0;
+                const isSel = activeShiftFilter === sh;
+                const vis = getShiftPillVisualV109(sh, isSel);
+                return `
+                  <button type="button" onclick="window.setRosterFilterShiftV109('${sh}')" class="px-3 py-1.5 rounded-xl text-[11px] font-black border inline-flex items-center gap-1.5 cursor-pointer transition-all ${vis.cls}">
+                    <i class="fa-solid ${vis.icon} text-[10px]"></i>
+                    <span>${sh}</span>
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] ${isSel ? 'bg-white/25 text-white' : 'bg-white/80 text-slate-800'}">${cnt}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          ${dutySpotlightHtml}
+
           ${fbTeamsToRender.length > 0 ? `
             <div class="grid grid-cols-1 gap-5">
               ${fbTeamsToRender.map(tn => renderRosterTeamBlock(tn, `🔵 ${tn} (Facebook)`, getTeamBannerHeaderColor(tn))).join('')}
@@ -6922,7 +7414,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             </div>
           ` : ''}
 
-          ${unassignedAgentsList.length > 0 ? `
+          ${(!isShiftFilterActive && unassignedAgentsList.length > 0) ? `
           <div class="card-dynamic overflow-hidden border-2 border-purple-200">
             <div class="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <span class="font-black text-xs uppercase tracking-wider"><i class="fa-solid fa-user-astronaut mr-1.5"></i>Unassigned / Pending & Floating Agents Pool (${unassignedAgentsList.length} Available)</span>
@@ -6952,7 +7444,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                     <td class="px-2 py-2 border border-slate-200 text-center">
                       <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-black">${ag.team} • Unassigned</span>
                     </td>
-                    ${days.map(d => renderShiftCell(rRow, d, isEditable && !isCurrentChannelReadOnlyForUser(u))).join('')}
+                    ${days.map(d => renderShiftCell(rRow, d, isEditable && !isCurrentChannelReadOnlyForUser(u), false)).join('')}
                     ${(hasFeatureAccess(u, 'feat_manage_users') || hasFeatureAccess(u, 'feat_edit_roster')) ? `
                     <td class="px-3 py-1.5 border border-slate-200 text-center space-x-1 whitespace-nowrap">
                       ${allowedTeamsForActor.map(tn => `
@@ -6972,12 +7464,12 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           ` : ''}
 
           <!-- Duty Roster Modification Audit Log -->
-          ${canViewAll(u) ? (() => {
+          ${(!isShiftFilterActive && canViewAll(u)) ? (() => {
             const allActLogs = deduplicateActivityLogsList(getStored('activity_logs', []));
             const rosterLogs = allActLogs.filter(l => {
               const actStr = String(l.action || '').toUpperCase();
               const isRosterAct = actStr.includes('ROSTER') || actStr.includes('RELEASED') || actStr.includes('ASSIGNED') || String(l.details || '').toLowerCase().includes('roster');
-              return isRosterAct && (l.team === 'All Teams' || (activeChannel === 'ALL_CHANNELS' || getChannelForTeam(l.team) === activeChannel));
+              return isRosterAct && (l.team === 'All Teams' || (effRosterCh === 'ALL_CHANNELS' || getChannelForTeam(l.team) === effRosterCh));
             }).slice(0, 25);
             return `
               <div class="card-dynamic overflow-hidden border border-slate-200">
@@ -7014,17 +7506,18 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           })() : ''}
 
           <!-- Combined Department Roster Summary Table -->
+          ${!isShiftFilterActive ? `
           <div class="card-dynamic overflow-hidden max-w-4xl mx-auto border-2 border-slate-300">
             <div class="bg-slate-900 text-white px-4 py-3 font-black text-xs text-center uppercase tracking-wider flex items-center justify-between">
-              <span><i class="fa-solid fa-layer-group text-amber-400 mr-1.5"></i>${chMeta.name} Total Roster Summary (${chMeta.teams.length} Teams Combined)</span>
-              <span class="px-2.5 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">Total: ${roster.length} Members</span>
+              <span><i class="fa-solid fa-layer-group text-amber-400 mr-1.5"></i>${activeTeamFilter !== 'ALL' ? activeTeamFilter : chMeta.name} Total Roster Summary (${activeTeamFilter !== 'ALL' ? '1 Team' : `${effChTeams.length} Teams Combined`})</span>
+              <span class="px-2.5 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">Total: ${activeTeamsRoster.length} Members</span>
             </div>
-            ${activeChannel === 'WHATSAPP' ? `
+            ${effRosterCh === 'WHATSAPP' ? `
             <table class="w-full text-xs text-center border-collapse">
               <thead class="bg-slate-100 font-extrabold text-slate-800">
                 <tr>
                   <th class="p-2.5 border border-slate-300 text-left">Shift</th>
-                  ${dayLabels.map(dl => `<th class="p-2.5 border border-slate-300">${dl.slice(0, 3)}</th>`).join('')}
+                  ${dayLabels.map((dl, di) => `<th class="p-2.5 border border-slate-300 ${days[di] === activeDayKey ? 'bg-blue-100 text-blue-800' : ''}">${dl.slice(0, 3)}</th>`).join('')}
                 </tr>
               </thead>
               <tbody class="font-bold text-slate-800">
@@ -7050,35 +7543,36 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 <tr>
                   <th class="p-2 border border-slate-200">Duty Time</th>
                   <th class="p-2 border border-slate-200">Duty Shift</th>
-                  ${dayLabels.map(dl => `<th class="p-2 border border-slate-200">${dl}</th>`).join('')}
+                  ${dayLabels.map((dl, di) => `<th class="p-2 border border-slate-200 ${days[di] === activeDayKey ? 'bg-blue-100 text-blue-800' : ''}">${dl}</th>`).join('')}
                 </tr>
               </thead>
               <tbody class="font-bold text-slate-700">
                 <tr class="bg-orange-50/40"><td class="p-2 border border-slate-200">7:00 AM</td><td class="p-2 border border-slate-200">Morning</td>${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.morning[d]}</td>`).join('')}</tr>
+                ${effRosterCh === 'ALL_CHANNELS' ? `<tr class="bg-amber-50/40"><td class="p-2 border border-slate-200">9:00 AM</td><td class="p-2 border border-slate-200">Morning (9 AM)</td>${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.nineAm[d]}</td>`).join('')}</tr>` : ''}
                 <tr class="bg-orange-50/40"><td class="p-2 border border-slate-200">10:00 AM</td><td class="p-2 border border-slate-200">General Time</td>${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.general[d]}</td>`).join('')}</tr>
                 <tr class="bg-orange-50/40"><td class="p-2 border border-slate-200">3:00 PM</td><td class="p-2 border border-slate-200">Evening</td>${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.evening[d]}</td>`).join('')}</tr>
                 <tr><td class="p-2 border border-slate-200">11:00 PM</td><td class="p-2 border border-slate-200">Night</td>${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.night[d]}</td>`).join('')}</tr>
                 <tr><td class="p-2 border border-slate-200">Day Off</td><td class="p-2 border border-slate-200">Day Off</td>${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.doCount[d]}</td>`).join('')}</tr>
                 <tr class="bg-slate-100 font-black text-slate-900">
                   <td colspan="2" class="p-2 border border-slate-200">In Total (Agents)</td>
-                  ${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.morning[d] + combinedNoTL.general[d] + combinedNoTL.evening[d] + combinedNoTL.night[d] + combinedNoTL.doCount[d]}</td>`).join('')}
+                  ${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.morning[d] + combinedNoTL.nineAm[d] + combinedNoTL.general[d] + combinedNoTL.evening[d] + combinedNoTL.night[d] + combinedNoTL.doCount[d]}</td>`).join('')}
                 </tr>
                 <tr class="bg-emerald-50 font-black text-emerald-800">
                   <td colspan="2" class="p-2 border border-slate-200">In Total (Daily Active Agents)</td>
-                  ${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.morning[d] + combinedNoTL.general[d] + combinedNoTL.evening[d] + combinedNoTL.night[d]}</td>`).join('')}
+                  ${days.map(d => `<td class="p-2 border border-slate-200">${combinedNoTL.morning[d] + combinedNoTL.nineAm[d] + combinedNoTL.general[d] + combinedNoTL.evening[d] + combinedNoTL.night[d]}</td>`).join('')}
                 </tr>
                 <tr class="bg-blue-50 font-black text-blue-800">
                   <td colspan="2" class="p-2 border border-slate-200">In Total Active (Including TL)</td>
-                  ${days.map(d => `<td class="p-2 border border-slate-200">${combinedAll.morning[d] + combinedAll.general[d] + combinedAll.evening[d] + combinedAll.night[d]}</td>`).join('')}
+                  ${days.map(d => `<td class="p-2 border border-slate-200">${combinedAll.morning[d] + combinedAll.nineAm[d] + combinedAll.general[d] + combinedAll.evening[d] + combinedAll.night[d]}</td>`).join('')}
                 </tr>
               </tbody>
             </table>
             `}
           </div>
+          ` : ''}
         </div>
       `;
     }
-
     function handleRosterShiftChange(empId, dayKey, newShift) {
       if (!hasFeatureAccess(currentUser, 'feat_edit_roster')) return;
       const roster = getRosterForMonth(selectedMonthKey);
