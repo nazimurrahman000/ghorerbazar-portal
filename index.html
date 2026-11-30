@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v122)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v124)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -30,7 +30,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
   activity_logs, agents, role_management (Super Admin Nazim 10122 ONLY).
 - Special Monthly_Configs cloud keys (NEVER break or overwrite structure):
   CHAT_AND_NOTICES, DEACTIVATED_USERS, DELETED_USERS, FRAUD_API_CONFIG,
-  MIRROR_SHEET_CONFIG, PORTAL_MASTER_CONFIG, RENAMED_USER_IDS, RESIGNED_USERS,
+  MIRROR_SHEET_CONFIG, PORTAL_MASTER_CONFIG, RENAMED_USER_IDS, RESIGNED_USERS, TRANSFERRED_USERS,
   OFFICIAL_NOTICES, USER_JOIN_MONTHS, ROLE_PERMISSIONS, USER_AVATARS, USER_BELL_STATE, LEAVE_RECORDS_<MM/YYYY>.
 
 [SECTION B — ACTIVE BUSINESS & CALCULATION RULES]
@@ -345,6 +345,33 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (Super Admin 10122 exclusive) with openConfirmWarningModal() so clicking '×' on any shift time
      (7:00 AM, 9:00 AM, 10:00 AM, 3:00 PM, etc.) or adding a new shift never mutates cloud config
      without explicit confirmation. Zero changes to sync, timers, other tabs, or appscript-v33.js.
+   - RESIGNED AGENT EXISTING-MONTH ROSTER PRESERVATION & DATE-AWARE COPY (V123 + APPSCRIPT V34):
+     (1) Fixed renderDutyRosterView() so Resigned agents remain 100% preserved in their Last Working
+     Month (resignedMonth) and all earlier months' Duty Roster tables across ALL teams (FB & WA),
+     while still auto-excluding cleanly from strictly later months (selectedMonthKey > resignedMonth).
+     (2) In the resignation month itself (selectedMonthKey === resignedMonth), displays a clear
+     'Resigned' badge with resignation date tooltip, subtle rose highlight, member count tag
+     '(X Resigned)', and keeps resigned rows read-only in Edit Mode (no Release button). Earlier
+     months show them normally without a Resigned badge.
+     (3) Date-aware WhatsApp Attendance Copy automatically excludes a mid-month resigned agent on
+     dates strictly AFTER their resignedDate (so live daily attendance copy never lists someone who
+     already left), while keeping them on dates on/before resignedDate.
+     (4) Deferred cloud-confirmed Sheet rebuild (gb_deferred_sheet_rebuild_v118) now refreshes BOTH
+     the resignation month (preserving + marking '(Resigned)' in Master & Mirror Sheets) and the
+     next month (removing them cleanly). Zero extra timers, zero slowness, pairs with appscript-v34.js.
+   - TRANSFERRED (EXTERNAL VIEW-ONLY) STATUS & NON-ACTIVE MONTH WARNING GUARD (V124 + APPSCRIPT V35):
+     (1) Added TRANSFERRED_USERS cloud store for agents transferred to external departments (e.g. EST Team).
+     Transferred agents CAN still log in to view their past performance (auto-opens their Last Working Month
+     in 100% Read-Only History Mode — zero Attendance/Timer creation, zero Chat/Sales/Swap edits, Offline in
+     live Online count), remain 100% preserved in <= transferredMonth across Portal & Google Sheets (with a
+     'Transferred' badge in Roster), and auto-exclude cleanly from > transferredMonth (Targets, Roster,
+     Missing Reports, Ranking & Master/Mirror Google Sheets). Easily reversible via 'Revert Transfer' in
+     Target Setup & IDs -> Resigned & Transferred / Former Staff card.
+     (2) Added Non-Active Month Warning Guard: top-bar month picker highlights amber with PAST/FUTURE badge
+     + 1-click Live button whenever viewing a non-active month; central openConfirmWarningModal() automatically
+     prepends an impossible-to-miss Non-Active Month Alert banner whenever modifying a Past or Future month;
+     and handleSalesSubmit() guards brand-new entries for non-active months with a confirmation modal while
+     keeping live-month submits 100% instant. Zero extra timers, zero slowness, pairs with appscript-v35.js.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -718,6 +745,41 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       if (rDate.length === 10 && rDate.includes('/')) return rDate.substring(3);
       return '';
     }
+
+    // V124: Transferred (External View-Only) Store & Helpers
+    window.getTransferredUsersStoreV124 = function() {
+      const configs = getStored('monthly_configs', {});
+      return (configs['TRANSFERRED_USERS'] && typeof configs['TRANSFERRED_USERS'] === 'object')
+        ? configs['TRANSFERRED_USERS']
+        : {};
+    };
+
+    window.getTransferredInfoForUserV124 = function(usr) {
+      if (!usr) return null;
+      const uid = String(typeof usr === 'object' ? (usr.id || '') : usr).trim();
+      if (!uid) return null;
+      const tMap = window.getTransferredUsersStoreV124();
+      const entry = tMap[uid];
+      if (!entry || entry.isRemoved) return null;
+      return entry;
+    };
+
+    window.isUserAccountTransferredV124 = function(usr) {
+      return Boolean(window.getTransferredInfoForUserV124(usr));
+    };
+
+    function getTransferredMonthKeyForUserV124(uid) {
+      const entry = window.getTransferredInfoForUserV124(uid);
+      if (!entry) return '';
+      if (entry.transferredMonth && parseMonthKeyNumV96(entry.transferredMonth) > 0) return String(entry.transferredMonth).trim();
+      const tDate = String(entry.transferredDate || '').replace(/^'/, '').trim();
+      if (tDate.length === 10 && tDate.includes('/')) return tDate.substring(3);
+      return '';
+    }
+
+    window.isCurrentSessionUserTransferredV124 = function() {
+      return Boolean(currentUser && !isSuperAdmin(currentUser) && window.isUserAccountTransferredV124(currentUser));
+    };
 
     function findAnyUserByIdV96(targetId, mKey) {
       const uid = String(targetId || '').trim();
@@ -1249,6 +1311,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function isCurrentChannelReadOnlyForUser(actor) {
       if (!actor) return true;
       if (isSuperAdmin(actor)) return false;
+      if (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(actor)) return true;
       if (actor.role === 'supervisor') return true;
       if (activeChannel === 'ALL_CHANNELS') return true;
       return getChannelForTeam(actor.team) !== activeChannel;
@@ -1889,7 +1952,37 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function openConfirmWarningModal(title, message, badgeText, onConfirmAction, confirmBtnLabel = null, isWarningEdit = false) {
       pendingConfirmCallback = onConfirmAction;
       document.getElementById('warnModalTitle').textContent = title || 'Confirm Action';
-      document.getElementById('warnModalMessage').innerHTML = String(message || 'Are you sure you want to proceed?').replace(/\n/g, '<br>');
+      let finalMsgHtmlV124 = String(message || 'Are you sure you want to proceed?').replace(/\n/g, '<br>');
+      // V124: Automatic Non-Active Month Warning Guard across all confirmation modals!
+      try {
+        const liveMkV124 = getEffectivePortalActiveMonthKeyStrV95();
+        const combinedTxtV124 = `${String(title || '')} ${String(message || '')}`;
+        const explicitDateMatchV124 = combinedTxtV124.match(/\b(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/(20\d{2})\b/);
+        const targetMkV124 = explicitDateMatchV124
+          ? `${explicitDateMatchV124[2]}/${explicitDateMatchV124[3]}`
+          : selectedMonthKey;
+        const badgeLowV124 = String(badgeText || '').toLowerCase();
+        const skipGlobalNoticeV124 = badgeLowV124.includes('shift confirmation') || badgeLowV124.includes('logout') || badgeLowV124.includes('password');
+        if (!skipGlobalNoticeV124 && targetMkV124 && liveMkV124 && targetMkV124 !== liveMkV124) {
+          const cmpMkV124 = compareMonthKeysV96(targetMkV124, liveMkV124);
+          const isFutureMkV124 = cmpMkV124 > 0;
+          const targetLblV124 = (AVAILABLE_MONTHS.find(m => m.key === targetMkV124) || { label: targetMkV124 }).label;
+          const liveLblV124 = (AVAILABLE_MONTHS.find(m => m.key === liveMkV124) || { label: liveMkV124 }).label;
+          const monthAlertBannerV124 = `
+            <div class="mb-3 p-3 rounded-xl bg-rose-50 border-2 border-rose-400 text-rose-900">
+              <div class="flex items-center gap-2 text-[11px] font-black uppercase tracking-wide text-rose-700">
+                <i class="fa-solid fa-calendar-exclamation text-rose-600 text-sm"></i>
+                <span>⚠️ Non-Active Month Alert (${isFutureMkV124 ? 'FUTURE MONTH' : 'PAST MONTH'}: ${targetLblV124})</span>
+              </div>
+              <p class="text-[11px] font-bold text-rose-800 mt-1 leading-snug">
+                Current live month is <strong>${liveLblV124}</strong>, but this change will be applied to <strong>${targetLblV124}</strong>. Please double-check the month before confirming!
+              </p>
+            </div>
+          `;
+          finalMsgHtmlV124 = monthAlertBannerV124 + finalMsgHtmlV124;
+        }
+      } catch (eMonthGuard124) {}
+      document.getElementById('warnModalMessage').innerHTML = finalMsgHtmlV124;
       document.getElementById('warnModalBadge').textContent = badgeText || 'Security Warning';
 
       const btnEl = document.getElementById('warnModalConfirmBtn');
@@ -2733,6 +2826,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
     function ensureAgentAttendanceSession(user, skipImmediatePost = false) {
       if (!user || user.role !== 'agent') return null;
+      if (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(user)) return null;
       const today = getTodayFormatted();
       let attList = getStored('attendance_records', []);
       let rec = attList.find(a => String(a.userId) === String(user.id) && a.date === today);
@@ -2771,7 +2865,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function startLiveDutyClock() {
       if (dutyTimerInterval) clearInterval(dutyTimerInterval);
       dutyTimerInterval = setInterval(() => {
-        if (!currentUser || currentUser.role !== 'agent') return;
+        if (!currentUser || currentUser.role !== 'agent' || (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(currentUser))) return;
         const today = getTodayFormatted();
         let attList = getStored('attendance_records', []);
         let rec = attList.find(a => String(a.userId) === String(currentUser.id) && a.date === today);
@@ -3388,7 +3482,13 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function init() {
       checkAndApplyAutoMonthRolloverV95(false);
       if (currentUser) {
-        currentUser = resolveEffectiveSessionUserV97(currentUser, getEffectivePortalActiveMonthKeyStrV95());
+        const isTransSessInitV124 = (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(currentUser) && !isSuperAdmin(currentUser));
+        const transLastMkInitV124 = isTransSessInitV124 ? getTransferredMonthKeyForUserV124(currentUser.id) : '';
+        if (isTransSessInitV124 && transLastMkInitV124 && compareMonthKeysV96(selectedMonthKey, transLastMkInitV124) > 0) {
+          selectedMonthKey = transLastMkInitV124;
+          localStorage.setItem('gb_selected_month', transLastMkInitV124);
+        }
+        currentUser = resolveEffectiveSessionUserV97(currentUser, (isTransSessInitV124 && transLastMkInitV124) ? transLastMkInitV124 : getEffectivePortalActiveMonthKeyStrV95());
         setStored('session_user', currentUser);
         if (currentUser.role === 'agent') {
           activeChannel = getChannelForTeam(currentUser.team);
@@ -3428,7 +3528,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         reportsDateFilter = getTodayFormatted();
         monthlyPerfAgentId = 'ALL';
 
-        if (currentUser.role === 'agent') {
+        if (currentUser.role === 'agent' && !isTransSessInitV124) {
           ensureAgentAttendanceSession(currentUser, true);
           startLiveDutyClock();
         }
@@ -3819,7 +3919,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 <p class="text-[10px] text-slate-400">${activeOnlineUsers.length} User(s) Online Now</p>
               </div>
               <button onclick="handleLogout()" class="w-full py-2.5 text-xs font-extrabold text-white bg-red-600 hover:bg-red-700 rounded-xl shadow transition-colors">
-                <i class="fa-solid fa-power-off mr-1"></i> ${u.role === 'agent' ? 'End Duty & Logout' : 'Logout'}
+                <i class="fa-solid fa-power-off mr-1"></i> ${(u.role === 'agent' && !window.isCurrentSessionUserTransferredV124()) ? 'End Duty & Logout' : 'Logout'}
               </button>
             </div>
           </aside>
@@ -3854,18 +3954,38 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
                 <div class="h-4 w-px bg-slate-200 shrink-0"></div>
 
-                <div class="h-8 inline-flex items-center gap-1 bg-blue-50/90 border border-blue-200/90 px-2.5 rounded-xl shrink-0" title="Switch month to view past performance history or set up next month's targets & roster">
-                  <i class="fa-regular fa-calendar-days text-blue-600 text-[11px]"></i>
-                  <select onchange="changeSelectedMonth(this.value)" class="bg-transparent text-[11px] font-black text-blue-900 focus:outline-none cursor-pointer">
-                    ${AVAILABLE_MONTHS.map(m => `<option value="${m.key}" ${m.key === selectedMonthKey ? 'selected' : ''}>${m.label}</option>`).join('')}
-                  </select>
-                </div>
+                ${(() => {
+                  const liveMkHdrV124 = getEffectivePortalActiveMonthKeyStrV95();
+                  const isTransUsrHdr = window.isCurrentSessionUserTransferredV124();
+                  const cmpHdrV124 = compareMonthKeysV96(selectedMonthKey, liveMkHdrV124);
+                  const isNonLiveMkV124 = !isTransUsrHdr && liveMkHdrV124 && selectedMonthKey !== liveMkHdrV124;
+                  const nonLiveTag = cmpHdrV124 > 0 ? 'FUTURE' : 'PAST';
+                  const liveLblShort = (AVAILABLE_MONTHS.find(m => m.key === liveMkHdrV124) || { label: liveMkHdrV124 }).label.split(' ')[0];
+                  return `
+                    <div class="h-8 inline-flex items-center gap-1.5 ${isNonLiveMkV124 ? 'bg-amber-100 border-2 border-amber-400 ring-2 ring-amber-400/30' : 'bg-blue-50/90 border border-blue-200/90'} px-2.5 rounded-xl shrink-0" title="${isNonLiveMkV124 ? `Viewing ${nonLiveTag} month (${selectedMonthKey}) — Current live month is ${liveMkHdrV124}` : "Switch month to view past performance history or set up next month's targets & roster"}">
+                      <i class="fa-regular fa-calendar-days ${isNonLiveMkV124 ? 'text-amber-700' : 'text-blue-600'} text-[11px]"></i>
+                      <select onchange="changeSelectedMonth(this.value)" class="bg-transparent text-[11px] font-black ${isNonLiveMkV124 ? 'text-amber-950' : 'text-blue-900'} focus:outline-none cursor-pointer">
+                        ${AVAILABLE_MONTHS.map(m => `<option value="${m.key}" ${m.key === selectedMonthKey ? 'selected' : ''}>${m.label}</option>`).join('')}
+                      </select>
+                      ${isNonLiveMkV124 ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[8px] font-black uppercase tracking-wider shrink-0">${nonLiveTag}</span>` : ''}
+                    </div>
+                    ${isNonLiveMkV124 ? `
+                      <button type="button" onclick="changeSelectedMonth('${liveMkHdrV124}')" title="Jump back to current live month (${liveMkHdrV124})" class="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black inline-flex items-center gap-1 shadow-2xs shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-rotate-left text-[9px]"></i> ${liveLblShort}
+                      </button>
+                    ` : ''}
+                  `;
+                })()}
 
-                ${(isCurrentChannelReadOnlyForUser(u) && !isSupervisor(u)) ? `
+                ${window.isCurrentSessionUserTransferredV124() ? `
+                <span class="h-7 px-2.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-300 text-[9px] font-black uppercase inline-flex items-center gap-1 shrink-0" title="Transferred to External Team — Read-Only History Mode">
+                  <i class="fa-solid fa-right-left"></i><span>History Mode</span>
+                </span>
+                ` : ((isCurrentChannelReadOnlyForUser(u) && !isSupervisor(u)) ? `
                 <span class="h-7 px-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-300 text-[9px] font-black uppercase inline-flex items-center gap-1 shrink-0" title="View-Only Mode">
                   <i class="fa-solid fa-eye"></i><span class="hidden 2xl:inline">View-Only</span>
                 </span>
-                ` : ''}
+                ` : '')}
               </div>
 
               <!-- Right Group: Notice Board, Bell Alerts, Online Pill, Sync, Hard Refresh & Profile -->
@@ -6945,11 +7065,67 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
       const allRosterRawV96 = getRosterForMonth(selectedMonthKey);
       const allUsersMapRosterV96 = new Map(getUsersForMonth(selectedMonthKey, true).map(usr => [String(usr.id).trim(), usr]));
-      // V96: Exclude Resigned & Deactivated accounts from active Duty Roster tables & Work Force counts
+      // V123: Month-aware Resigned Roster Preservation (Portal & Sheets 100% Parity)
+      // - Earlier months (< resignedMonth): Normal active member in Duty Roster (no Resigned badge)
+      // - Resignation month (=== resignedMonth): Preserved 100% in Duty Roster with clear 'Resigned' badge
+      // - Next month onwards (> resignedMonth): Automatically excluded from Duty Roster & Work Force
+      const resignedUsersMapV123 = (typeof window.getResignedUsersStore === 'function') ? window.getResignedUsersStore() : {};
+      const transferredUsersMapV124 = (typeof window.getTransferredUsersStoreV124 === 'function') ? window.getTransferredUsersStoreV124() : {};
+      function getResignedMetaForRosterV123(uid) {
+        const cleanUid = String(uid || '').trim();
+        const uRec = allUsersMapRosterV96.get(cleanUid);
+        const rEntry = resignedUsersMapV123[cleanUid];
+        const isRes = Boolean((rEntry && !rEntry.isRemoved) || (uRec && typeof window.isUserAccountResigned === 'function' && window.isUserAccountResigned(uRec)));
+        if (isRes) {
+          const resMk = getResignedMonthKeyForUserV96(cleanUid);
+          const resDate = String((rEntry && rEntry.resignedDate) || '').replace(/^'/, '').trim();
+          const cmp = resMk ? compareMonthKeysV96(selectedMonthKey, resMk) : 0;
+          return {
+            isResigned: true,
+            isTransferred: false,
+            destTeam: '',
+            resignedMonth: resMk,
+            resignedDate: resDate,
+            showBadgeInMonth: !resMk || cmp === 0,
+            excludeInMonth: Boolean(resMk && cmp > 0)
+          };
+        }
+        const tEntry = transferredUsersMapV124[cleanUid];
+        if (tEntry && !tEntry.isRemoved) {
+          const transMk = getTransferredMonthKeyForUserV124(cleanUid);
+          const transDate = String(tEntry.transferredDate || '').replace(/^'/, '').trim();
+          const cmpT = transMk ? compareMonthKeysV96(selectedMonthKey, transMk) : 0;
+          return {
+            isResigned: true,
+            isTransferred: true,
+            destTeam: String(tEntry.destinationTeam || '').trim(),
+            resignedMonth: transMk,
+            resignedDate: transDate,
+            showBadgeInMonth: !transMk || cmpT === 0,
+            excludeInMonth: Boolean(transMk && cmpT > 0)
+          };
+        }
+        return { isResigned: false, isTransferred: false, destTeam: '', resignedMonth: '', resignedDate: '', showBadgeInMonth: false, excludeInMonth: false };
+      }
+      function parseDDMMYYYYNumV123(dStr) {
+        const clean = String(dStr || '').replace(/^'/, '').trim();
+        const p = clean.split('/');
+        if (p.length !== 3) return 0;
+        const dd = parseInt(p[0], 10), mm = parseInt(p[1], 10), yy = parseInt(p[2], 10);
+        if (!dd || !mm || !yy) return 0;
+        return yy * 10000 + mm * 100 + dd;
+      }
+
       const allRoster = allRosterRawV96.filter(r => {
         if (!r || !r.id) return false;
-        const uRec = allUsersMapRosterV96.get(String(r.id).trim());
-        return !uRec || !isUserAccountDeactivated(uRec);
+        const uidStr = String(r.id).trim();
+        const uRec = allUsersMapRosterV96.get(uidStr);
+        if (!uRec) return false;
+        const resMeta = getResignedMetaForRosterV123(uidStr);
+        if (resMeta.isResigned) {
+          return !resMeta.excludeInMonth;
+        }
+        return !isUserAccountDeactivated(uRec);
       });
 
       const days = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
@@ -7153,7 +7329,16 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const isAllShiftsMode = !isShiftFilterActive;
 
         // Exact rows matching current Channel + Team + Include TL + Shift filter on activeDateStr
+        const activeDateNumV123 = parseDDMMYYYYNumV123(activeDateStr);
         const matchedPool = shiftPoolRows
+          .filter(r => {
+            const rMeta = getResignedMetaForRosterV123(r.id);
+            if (rMeta.isResigned && rMeta.resignedDate && activeDateNumV123 > 0) {
+              const resDateNum = parseDDMMYYYYNumV123(rMeta.resignedDate);
+              if (resDateNum > 0 && activeDateNumV123 > resDateNum) return false;
+            }
+            return true;
+          })
           .map(r => {
             const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
             return { ...r, _effShift: info.shift, _isSwapped: info.isSwapped, _ch: getChannelForTeam(r.team), _grp: classifyOfficeShiftGroupV112(info.shift) };
@@ -7415,6 +7600,12 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const canEditThisTeam = isRosterEditUnlockedV121 && (isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(teamName));
         const teamSumAll = computeRosterSummary(allTeamRows, false);
         const isMyOwnTeamCard = myOwnTeamRaw && teamName === myOwnTeamRaw;
+        const resignedOnlyCntV124 = allTeamRows.filter(r => { const m = getResignedMetaForRosterV123(r.id); return m.showBadgeInMonth && !m.isTransferred; }).length;
+        const transferredOnlyCntV124 = allTeamRows.filter(r => { const m = getResignedMetaForRosterV123(r.id); return m.showBadgeInMonth && m.isTransferred; }).length;
+        const formerCountSuffixV124 = [
+          resignedOnlyCntV124 > 0 ? `${resignedOnlyCntV124} Resigned` : '',
+          transferredOnlyCntV124 > 0 ? `${transferredOnlyCntV124} Transferred` : ''
+        ].filter(Boolean).join(' • ');
 
         return `
           <div class="card-dynamic overflow-hidden">
@@ -7424,7 +7615,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 ${isMyOwnTeamCard ? `<span class="px-2 py-0.5 rounded-full bg-white/25 text-white text-[9px] font-black tracking-wide">MY TEAM</span>` : ''}
               </div>
               <span class="px-2.5 py-0.5 rounded bg-white/20 text-[10px]">
-                ${isShiftFilterActive ? `${teamRows.length} / ${allTeamRows.length} Matched (${activeDayLabel.slice(0, 3)})` : `${allTeamRows.length} Members`}
+                ${isShiftFilterActive ? `${teamRows.length} / ${allTeamRows.length} Matched (${activeDayLabel.slice(0, 3)})` : `${allTeamRows.length} Members${formerCountSuffixV124 ? ` • ${formerCountSuffixV124}` : ''}`}
               </span>
             </div>
             <div class="overflow-x-auto">
@@ -7454,28 +7645,38 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                   ` : teamRows.map((r, idx) => {
                     const effInfo = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
                     const isSelfRow = u && String(r.id) === String(u.id);
+                    const resMetaRow = getResignedMetaForRosterV123(r.id);
+                    const isResignedHere = resMetaRow.showBadgeInMonth;
+                    const isTransferredHere = isResignedHere && Boolean(resMetaRow.isTransferred);
+                    const canEditThisRow = canEditThisTeam && !isResignedHere;
+                    const rowBgCls = isSelfRow
+                      ? 'bg-blue-50/70 font-extrabold'
+                      : (r.isTL ? 'bg-amber-50/80 font-extrabold' : (isTransferredHere ? 'bg-cyan-50/40 hover:bg-cyan-50/70' : (isResignedHere ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-slate-50/60')));
                     return `
-                    <tr class="${isSelfRow ? 'bg-blue-50/70 font-extrabold' : (r.isTL ? 'bg-amber-50/80 font-extrabold' : 'hover:bg-slate-50/60')}">
+                    <tr class="${rowBgCls}">
                       <td class="px-2 py-2 border border-slate-200 text-center font-bold text-slate-400">${idx + 1}</td>
                       <td class="px-2.5 py-2 border border-slate-200 text-center font-mono font-bold whitespace-nowrap">${r.id}</td>
                       <td class="px-3 py-2 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
                         <div class="flex items-center gap-1.5">
-                          ${canEditThisTeam
+                          ${canEditThisRow
                             ? `<input type="text" value="${r.name}" onchange="handleRosterFieldEdit('${r.id}', 'name', this.value)" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-600 focus:outline-none text-xs font-bold w-full min-w-[185px]">`
-                            : `<span>${r.name}</span>`}
+                            : `<span class="${isResignedHere ? 'text-slate-600' : ''}">${r.name}</span>`}
                           ${r.isTL ? '<span class="text-[10px] text-emerald-700 font-black shrink-0">(TL)</span>' : ''}
+                          ${isTransferredHere
+                            ? `<span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 text-[9px] font-black shrink-0" title="Transferred${resMetaRow.destTeam ? ' to ' + resMetaRow.destTeam : ''}${resMetaRow.resignedDate ? ' on ' + resMetaRow.resignedDate : ''} — Last Working Month: ${resMetaRow.resignedMonth || selectedMonthKey} (Read-Only History Mode, auto-excluded from next month)">Transferred${resMetaRow.destTeam ? ` (${resMetaRow.destTeam})` : ''}</span>`
+                            : (isResignedHere ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-black shrink-0" title="Resigned${resMetaRow.resignedDate ? ' on ' + resMetaRow.resignedDate : ''} — Last Working Month: ${resMetaRow.resignedMonth || selectedMonthKey} (Auto-excluded from next month)">Resigned</span>` : '')}
                           ${isSelfRow ? '<span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black shrink-0">YOU</span>' : ''}
                           ${(isShiftFilterActive && effInfo.isSwapped) ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black shrink-0" title="Swapped on ${activeDateStr} from ${effInfo.baseShift}">Swapped</span>` : ''}
                         </div>
                       </td>
-                      ${days.map(d => renderShiftCell(r, d, canEditThisTeam, (canUseRosterFilterAndCopyBar || isPickedDateToday) && (d === activeDayKey))).join('')}
+                      ${days.map(d => renderShiftCell(r, d, canEditThisRow, (canUseRosterFilterAndCopyBar || isPickedDateToday) && (d === activeDayKey))).join('')}
                       ${canEditThisTeam ? `
                       <td class="px-2 py-1.5 border border-slate-200 text-center whitespace-nowrap">
-                        ${!r.isTL ? `
+                        ${isTransferredHere ? `<span class="text-[10px] font-bold text-cyan-700">Transferred</span>` : (isResignedHere ? `<span class="text-[10px] font-bold text-rose-600">Resigned</span>` : (!r.isTL ? `
                           <button type="button" onclick="handleReleaseAgentToFloatingPool('${r.id}')" title="Release from ${teamName} to Unassigned/Floating Pool so another TL can claim" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[10px] font-extrabold transition-colors cursor-pointer">
                             <i class="fa-solid fa-user-minus mr-0.5"></i> Release
                           </button>
-                        ` : `<span class="text-[10px] font-bold text-slate-400">Team Leader</span>`}
+                        ` : `<span class="text-[10px] font-bold text-slate-400">Team Leader</span>`))}
                       </td>` : ''}
                     </tr>
                   `; }).join('')}
@@ -10246,7 +10447,7 @@ function renderRankingAndComparison() {
 
       const u = currentUser;
       const allUsersInChannel = getUsersForMonth(mk, activeChannel === 'ALL_CHANNELS');
-      const allAgents = allUsersInChannel.filter(usr => usr.role === 'agent' && !isPendingOrFloatingAgent(usr) && !isUserAccountDeactivated(usr));
+      const allAgents = allUsersInChannel.filter(usr => usr.role === 'agent' && !isPendingOrFloatingAgent(usr) && !isUserAccountDeactivated(usr) && !window.isUserAccountTransferredV124(usr));
 
       let targetAgents = [];
       if (u && u.role === 'agent' && !canViewAll(u)) {
@@ -10598,7 +10799,7 @@ function renderRankingAndComparison() {
       const monthLabel = (AVAILABLE_MONTHS.find(m => m.key === selectedMonthKey) || {label: selectedMonthKey}).label;
 
       const allChannelAgents = getUsersForMonth(selectedMonthKey, activeChannel === 'ALL_CHANNELS')
-        .filter(usr => usr.role === 'agent' && !isPendingOrFloatingAgent(usr) && !isUserAccountDeactivated(usr));
+        .filter(usr => usr.role === 'agent' && !isPendingOrFloatingAgent(usr) && !isUserAccountDeactivated(usr) && !window.isUserAccountTransferredV124(usr));
       const teamFilteredAgents = (missingReportsTeamScope === 'ALL' || !isAdminOrSup)
         ? allChannelAgents
         : allChannelAgents.filter(a => normalizeTeamNameAlias(a.team) === normalizeTeamNameAlias(missingReportsTeamScope));
@@ -11097,7 +11298,8 @@ function renderRankingAndComparison() {
           });
 
           const activeTeamMembersV92 = allTeamMembersV92.filter(usr =>
-            !(typeof isUserAccountDeactivated === 'function' && isUserAccountDeactivated(usr))
+            !(typeof isUserAccountDeactivated === 'function' && isUserAccountDeactivated(usr)) &&
+            !(typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(usr))
           );
 
           let teamTargetMembers = allTeamMembersV92;
@@ -11743,21 +11945,28 @@ function renderRankingAndComparison() {
       const userMap = new Map();
       allChannelUsers.forEach(usr => userMap.set(String(usr.id), usr));
       allOmniPending.forEach(usr => { if (!userMap.has(String(usr.id))) userMap.set(String(usr.id), usr); });
-      // V118: Separate Active Staff from Resigned / Former Staff cleanly across ALL months
+      // V118/V124: Separate Active Staff from Resigned & Transferred / Former Staff cleanly across ALL months
       const isResignedFnV118 = (usr) => (typeof window.isUserAccountResigned === 'function') ? window.isUserAccountResigned(usr) : false;
+      const isTransferredFnV124 = (usr) => (typeof window.isUserAccountTransferredV124 === 'function') ? window.isUserAccountTransferredV124(usr) : false;
       const resStoreV118 = (typeof window.getResignedUsersStore === 'function') ? window.getResignedUsersStore() : {};
+      const transStoreV124 = (typeof window.getTransferredUsersStoreV124 === 'function') ? window.getTransferredUsersStoreV124() : {};
       const delSetResV118 = (typeof window.getDeletedUsersStore === 'function')
         ? new Set(Object.keys(window.getDeletedUsersStore()).concat(['11102', '20101', '20102', '20103']))
         : new Set(['11102', '20101', '20102', '20103']);
 
       const resignedStaffMapV118 = new Map();
-      // Collect any resigned user present in current month map or in RESIGNED_USERS store (always visible from ANY month!)
+      // Collect any resigned or externally transferred user (always visible from ANY month!)
       Array.from(userMap.values()).forEach(usr => {
+        const uidStr = String(usr.id).trim();
         if (isResignedFnV118(usr)) {
-          const uidStr = String(usr.id).trim();
           const rInfo = resStoreV118[uidStr] || {};
           const resMk = getResignedMonthKeyForUserV96(uidStr) || selectedMonthKey;
-          resignedStaffMapV118.set(uidStr, { usr, rInfo, resMk });
+          resignedStaffMapV118.set(uidStr, { usr, rInfo, resMk, kind: 'RESIGNED' });
+          userMap.delete(uidStr);
+        } else if (isTransferredFnV124(usr)) {
+          const tInfo = transStoreV124[uidStr] || {};
+          const transMk = getTransferredMonthKeyForUserV124(uidStr) || selectedMonthKey;
+          resignedStaffMapV118.set(uidStr, { usr, rInfo: tInfo, resMk: transMk, kind: 'TRANSFERRED' });
           userMap.delete(uidStr);
         }
       });
@@ -11770,7 +11979,18 @@ function renderRankingAndComparison() {
           const rUsr = findAnyUserByIdV96(cleanUid, resMk);
           if (!rUsr) return;
           if (activeChannel === 'ALL_CHANNELS' || getChannelForTeam(rUsr.team) === activeChannel) {
-            resignedStaffMapV118.set(cleanUid, { usr: rUsr, rInfo, resMk });
+            resignedStaffMapV118.set(cleanUid, { usr: rUsr, rInfo, resMk, kind: 'RESIGNED' });
+          }
+        });
+        Object.keys(transStoreV124).forEach(tUid => {
+          const cleanUid = String(tUid || '').trim();
+          const tInfo = transStoreV124[tUid];
+          if (!cleanUid || cleanUid === '_syncRev' || !tInfo || tInfo.isRemoved || delSetResV118.has(cleanUid) || resignedStaffMapV118.has(cleanUid)) return;
+          const transMk = getTransferredMonthKeyForUserV124(cleanUid) || selectedMonthKey;
+          const tUsr = findAnyUserByIdV96(cleanUid, transMk);
+          if (!tUsr) return;
+          if (activeChannel === 'ALL_CHANNELS' || getChannelForTeam(tUsr.team) === activeChannel) {
+            resignedStaffMapV118.set(cleanUid, { usr: tUsr, rInfo: tInfo, resMk: transMk, kind: 'TRANSFERRED' });
           }
         });
       } catch (eResList118) {}
@@ -11929,6 +12149,9 @@ function renderRankingAndComparison() {
                         </button>
                       ` : ''}
                       ${canToggleResign ? `
+                        <button onclick="handleToggleUserTransferredStatusV124('${usr.id}')" class="px-2.5 py-1.5 bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-600 hover:text-white rounded-lg font-extrabold transition-colors cursor-pointer" title="Transfer ${usr.name} to an External Team (e.g. EST Team) — Keeps View-Only History Login, removes from next month">
+                          <i class="fa-solid fa-right-left mr-1"></i>Transfer
+                        </button>
                         <button onclick="handleToggleUserResignedStatus('${usr.id}')" class="px-3 py-1.5 ${isResigned ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs' : 'bg-slate-900 text-amber-300 hover:bg-slate-800 border border-slate-700 shadow-2xs'} rounded-lg font-extrabold transition-colors cursor-pointer" title="${isResigned ? 'Undo Resign & Re-Activate ID' : 'Mark as Resigned & Auto-Deactivate ID (Hides from Missing Reports, keeps full team target & sales)'}">
                           <i class="fa-solid ${isResigned ? 'fa-rotate-left' : 'fa-door-open'} mr-1"></i>${isResigned ? 'Undo Resign' : 'Resign'}
                         </button>
@@ -11950,8 +12173,8 @@ function renderRankingAndComparison() {
                   <i class="fa-solid fa-door-open"></i>
                 </span>
                 <div>
-                  <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Resigned / Former Staff (${resignedStaffListV118.length})</h3>
-                  <p class="text-[10px] font-bold text-slate-300">Preserved 100% in their Last Working Month • Auto-excluded from the next month's targets, rosters & Google Sheets.</p>
+                  <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Resigned & Transferred / Former Staff (${resignedStaffListV118.length})</h3>
+                  <p class="text-[10px] font-bold text-slate-300">Preserved 100% in their Last Working Month • Auto-excluded from the next month's targets, rosters & Google Sheets. Transferred staff keep Read-Only History login.</p>
                 </div>
               </div>
               <span class="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-extrabold text-amber-200">
@@ -11963,11 +12186,11 @@ function renderRankingAndComparison() {
                 <thead class="table-header-light uppercase font-extrabold">
                   <tr>
                     <th class="p-3">Emp ID</th>
-                    <th class="p-3">Name</th>
-                    <th class="p-3">Team</th>
+                    <th class="p-3">Name & Status</th>
+                    <th class="p-3">Previous Team</th>
                     <th class="p-3">Last Working Month</th>
                     <th class="p-3">Grade / Base Target</th>
-                    <th class="p-3">Resign Info</th>
+                    <th class="p-3">Status Details</th>
                     ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3 text-right">Actions</th>` : ''}
                   </tr>
                 </thead>
@@ -11975,23 +12198,27 @@ function renderRankingAndComparison() {
                   ${resignedStaffListV118.map(item => {
                     const ru = item.usr;
                     const rInfo = item.rInfo || {};
+                    const isTransItem = item.kind === 'TRANSFERRED';
                     const rm = item.resMk || selectedMonthKey;
                     const rmLbl = (AVAILABLE_MONTHS.find(m => m.key === rm) || { label: rm }).label;
                     const canToggleResignR = window.canToggleResignTargetUser ? window.canToggleResignTargetUser(u, ru) : canToggleActiveTargetUser(u, ru);
                     const canDelR = canDeleteTargetUser(u, ru);
+                    const statusDateStr = isTransItem ? rInfo.transferredDate : rInfo.resignedDate;
                     return `
-                      <tr class="bg-amber-50/30 hover:bg-amber-50/60">
-                        <td class="p-3 font-mono font-black text-rose-600 line-through">${ru.id}</td>
+                      <tr class="${isTransItem ? 'bg-cyan-50/30 hover:bg-cyan-50/60' : 'bg-amber-50/30 hover:bg-amber-50/60'}">
+                        <td class="p-3 font-mono font-black ${isTransItem ? 'text-cyan-700' : 'text-rose-600 line-through'}">${ru.id}</td>
                         <td class="p-3 font-extrabold text-slate-900">
                           <div class="flex items-center gap-2">
-                            ${renderUserAvatarHtml(ru, 'w-7 h-7 rounded-lg text-[11px]', 'bg-rose-100 text-rose-700', false)}
+                            ${renderUserAvatarHtml(ru, 'w-7 h-7 rounded-lg text-[11px]', isTransItem ? 'bg-cyan-100 text-cyan-800' : 'bg-rose-100 text-rose-700', false)}
                             <span>${ru.name}</span>
-                            <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-900 text-amber-300">Resigned</span>
+                            ${isTransItem
+                              ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-cyan-100 text-cyan-900 border border-cyan-300">🔄 Transferred${rInfo.destinationTeam ? ` • ${rInfo.destinationTeam}` : ''}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800" title="Can log in to view previous performance in Read-Only mode">History Login</span>`
+                              : `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-900 text-amber-300">Resigned</span>`}
                           </div>
                         </td>
                         <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(ru.team)}">${ru.team}</span></td>
                         <td class="p-3">
-                          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">
+                          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${isTransItem ? 'bg-cyan-100 text-cyan-900' : 'bg-amber-100 text-amber-900'}">
                             <i class="fa-regular fa-calendar-check mr-1"></i>${rmLbl}
                           </span>
                         </td>
@@ -11999,18 +12226,22 @@ function renderRankingAndComparison() {
                           <span class="font-black text-slate-900">${ru.grade || 'A'}</span> • ৳${(Number(ru.baseTarget) || 0).toLocaleString()}
                         </td>
                         <td class="p-3 text-[11px] font-bold text-slate-500">
-                          ${rInfo.resignedDate ? cleanDisplayDate(rInfo.resignedDate) : '-'} ${rInfo.markedBy ? `<span class="text-slate-400">by ${rInfo.markedBy}</span>` : ''}
+                          ${statusDateStr ? cleanDisplayDate(statusDateStr) : '-'} ${rInfo.markedBy ? `<span class="text-slate-400">by ${rInfo.markedBy}</span>` : ''}
                         </td>
                         ${hasFeatureAccess(u, 'feat_manage_users') ? `
                         <td class="p-3 text-right space-x-1">
                           <button type="button" onclick="window.openResignedAgentHistoryV118('${ru.id}', '${rm}')" class="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-extrabold cursor-pointer" title="View ${ru.name}'s complete performance in ${rmLbl}">
                             <i class="fa-solid fa-chart-column mr-1"></i>View ${rm}
                           </button>
-                          ${canToggleResignR ? `
+                          ${canToggleResignR ? (isTransItem ? `
+                          <button type="button" onclick="handleToggleUserTransferredStatusV124('${ru.id}')" class="px-3 py-1.5 bg-cyan-600 text-white hover:bg-cyan-700 rounded-lg font-extrabold shadow-xs cursor-pointer" title="Revert External Transfer & Restore ${ru.name}">
+                            <i class="fa-solid fa-rotate-left mr-1"></i>Revert Transfer
+                          </button>
+                          ` : `
                           <button type="button" onclick="handleToggleUserResignedStatus('${ru.id}')" class="px-3 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg font-extrabold shadow-xs cursor-pointer" title="Undo Resignation & Re-Activate ${ru.name}">
                             <i class="fa-solid fa-rotate-left mr-1"></i>Undo Resign
                           </button>
-                          ` : ''}
+                          `) : ''}
                           ${canDelR ? `
                           <button type="button" onclick="handleDeleteUser('${ru.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg font-extrabold cursor-pointer" title="Nazim Master Delete">
                             <i class="fa-solid fa-trash-can mr-1"></i>Delete
@@ -13142,6 +13373,26 @@ function renderRankingAndComparison() {
             commitSalesEntryInstant(entry, targetAgent, true);
           },
           'Yes, Update & Sync Now',
+          true
+        );
+        return;
+      }
+
+      // V124: Guard brand-new Daily Sales entries when submitting to a Non-Active (Past or Future) month!
+      const liveMkSalesV124 = getEffectivePortalActiveMonthKeyStrV95();
+      if (submitMkV97 && liveMkSalesV124 && submitMkV97 !== liveMkSalesV124) {
+        const subLblV124 = (AVAILABLE_MONTHS.find(m => m.key === submitMkV97) || { label: submitMkV97 }).label;
+        openConfirmWarningModal(
+          `Submit Report to ${subLblV124} (${dateStr})?`,
+          `<strong>Agent:</strong> ${targetAgent.name} (${targetAgent.id})<br>` +
+          `<strong>Report Date:</strong> ${dateStr} (${subLblV124})<br>` +
+          `<strong>Data:</strong> Leads ${leads}, Orders ${orders}, Amount ৳${amount.toLocaleString()}<br><br>` +
+          `Are you sure you want to save this report to <strong>${subLblV124}</strong>?`,
+          'Non-Active Month Entry Warning',
+          () => {
+            commitSalesEntryInstant(entry, targetAgent, false);
+          },
+          `Yes, Save to ${subLblV124}`,
           true
         );
         return;
@@ -15726,6 +15977,10 @@ function renderRankingAndComparison() {
     function handleSendChatMessage(e) {
       e.preventDefault();
       if (!currentUser) return;
+      if (window.isCurrentSessionUserTransferredV124()) {
+        showPortalToast('History Mode (Read-Only)', 'Transferred accounts can view past messages & performance in read-only mode.', 'warning');
+        return;
+      }
       const inputEl = document.getElementById('chatComposerInput');
       const textVal = (inputEl?.value || '').trim();
       if (!textVal) return;
@@ -16384,6 +16639,11 @@ function renderChatHubView() {
                   </div>
                 ` : ''}
 
+                ${window.isCurrentSessionUserTransferredV124() ? `
+                <div class="p-3.5 bg-cyan-50/70 border-t border-cyan-200 text-center text-xs font-extrabold text-cyan-900">
+                  <i class="fa-solid fa-lock mr-1.5 text-cyan-600"></i>Read-Only History Mode — Messaging is disabled for transferred accounts.
+                </div>
+                ` : `
                 <form onsubmit="chatEmojiPickerOpen=false; chatGifPickerOpen=false; handleSendChatMessage(event)" class="p-3 flex items-center gap-2">
                   <button type="button" onclick="toggleChatEmojiPicker(event)" title="Insert Emoji" class="w-10 h-10 rounded-xl ${chatEmojiPickerOpen ? 'bg-amber-500 text-white shadow' : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200'} flex items-center justify-center text-base shrink-0 transition-colors cursor-pointer">
                     <i class="fa-regular fa-face-smile"></i>
@@ -16396,6 +16656,7 @@ function renderChatHubView() {
                     <i class="fa-solid fa-paper-plane"></i> Send
                   </button>
                 </form>
+                `}
               </div>
             </div>
           </div>
@@ -21291,13 +21552,18 @@ function renderChatHubView() {
 
             // V118: Zero-Miss Cloud-Confirmed Sheet Rebuild — waits until RESIGNED_USERS & any 0-kg deletion
             // are 100% confirmed in Google Sheet Monthly_Configs before firing REBUILD_SHEETS (zero race, zero timers!)
+            const resignMonthToRefresh = nextResignedState ? chosenResignMk : (prevSavedResignMk || selectedMonthKey);
             const nextMonthToRefresh = nextResignedState
               ? getNextMonthKeyV96(chosenResignMk)
               : (prevSavedResignMk ? getNextMonthKeyV96(prevSavedResignMk) : selectedMonthKey);
-            if (nextMonthToRefresh && parseMonthKeyNumV96(nextMonthToRefresh) >= 202610) {
+            const monthsToRebuildV123 = Array.from(new Set([resignMonthToRefresh, nextMonthToRefresh].filter(mk =>
+              mk && parseMonthKeyNumV96(mk) >= 202610
+            )));
+            if (monthsToRebuildV123.length > 0) {
               try {
                 localStorage.setItem('gb_deferred_sheet_rebuild_v118', JSON.stringify({
-                  monthKey: nextMonthToRefresh,
+                  monthKey: monthsToRebuildV123[0],
+                  monthKeys: monthsToRebuildV123,
                   waitMetaKey: 'CFG_RESIGNED_USERS',
                   waitUserId: uidStr,
                   waitDelDates: zeroProdDeletedDates,
@@ -21330,6 +21596,174 @@ function renderChatHubView() {
         return _origHandleToggleUserActiveV43(targetId);
       };
 
+      // V124: Mark Agent as Transferred to External Department (e.g. EST Team) — View-Only History Login Preserved!
+      window.handleToggleUserTransferredStatusV124 = function(targetId) {
+        if (!hasFeatureAccess(currentUser, 'feat_manage_users')) return;
+        const targetUser = findAnyUserByIdV96(targetId, selectedMonthKey);
+        if (!targetUser) return;
+
+        if (!window.canToggleResignTargetUser(currentUser, targetUser)) {
+          showPortalToast('Permission Denied', `You can only transfer agents in your own team (${currentUser.team})!`, 'error');
+          return;
+        }
+
+        const currentlyTransferred = window.isUserAccountTransferredV124(targetUser);
+        const nextTransState = !currentlyTransferred;
+        const activePortalMk = getEffectivePortalActiveMonthKeyStrV95();
+        const isViewingFutureMonth = compareMonthKeysV96(selectedMonthKey, activePortalMk) > 0;
+        const defaultLastWorkingMk = isViewingFutureMonth ? activePortalMk : selectedMonthKey;
+        const prevMkOpt = getPreviousMonthKeyV96(defaultLastWorkingMk);
+        const candidateMonths = Array.from(new Set([defaultLastWorkingMk, selectedMonthKey, activePortalMk, prevMkOpt]))
+          .filter(mk => mk && parseMonthKeyNumV96(mk) >= 202610)
+          .sort((a, b) => compareMonthKeysV96(a, b));
+        const monthSelectHtml = candidateMonths.map(mk => {
+          const mObj = AVAILABLE_MONTHS.find(m => m.key === mk);
+          const lbl = mObj ? mObj.label : mk;
+          return `<option value="${mk}" ${mk === defaultLastWorkingMk ? 'selected' : ''}>${lbl}${mk === activePortalMk ? ' (Current Month)' : ''}</option>`;
+        }).join('');
+        const prevInfo = window.getTransferredInfoForUserV124(targetUser) || {};
+
+        openConfirmWarningModal(
+          nextTransState
+            ? `Transfer ${targetUser.name} (${targetUser.id}) to External Team?`
+            : `Revert Transfer & Restore ${targetUser.name} (${targetUser.id})?`,
+          nextTransState
+            ? `Mark <strong>${targetUser.name} (${targetUser.id} • ${targetUser.team})</strong> as <strong>🔄 TRANSFERRED (External • View-Only)</strong>?<div class="mt-3 p-3 rounded-xl bg-cyan-50 border border-cyan-200 space-y-2.5"><div><label class="block text-[10px] font-black uppercase text-cyan-900 mb-1">Destination Team / Department (External):</label><input type="text" id="transferDestTeamInputV124" value="EST Team" placeholder="e.g. EST Team, Call Center, Operations..." class="w-full px-3 py-2 rounded-lg bg-white border border-cyan-300 text-xs font-black text-slate-900"></div><div><label class="block text-[10px] font-black uppercase text-cyan-900 mb-1">Last Working Month in This Portal:</label><select id="transferLastWorkingMonthSelectV124" class="w-full px-3 py-2 rounded-lg bg-white border border-cyan-300 text-xs font-black text-slate-900 cursor-pointer">${monthSelectHtml}</select></div></div><br>• <strong>History Login Stays Active:</strong> Agent can log in anytime in 100% Read-Only mode to view their ${defaultLastWorkingMk} & earlier sales, sprint & incentives.<br>• <strong>Zero Next-Month Pollution:</strong> Auto-removed from next month's Targets, Duty Roster, Missing Reports & Master/Mirror Google Sheets.<br>• <strong>Zero Fake Attendance:</strong> Working timer, Break, Sales submit & Chat send are automatically locked.`
+            : `Are you sure you want to revert the external transfer (<strong>${prevInfo.destinationTeam || 'External Team'}</strong>) for <strong>${targetUser.name} (${targetUser.id})</strong> and restore full active portal access?`,
+          nextTransState ? 'External Transfer (View-Only)' : 'Revert Transfer & Restore',
+          async () => {
+            const uidStr = String(targetId).trim();
+            const chosenTransMk = nextTransState
+              ? (document.getElementById('transferLastWorkingMonthSelectV124')?.value || defaultLastWorkingMk)
+              : defaultLastWorkingMk;
+            const destTeamVal = nextTransState
+              ? ((document.getElementById('transferDestTeamInputV124')?.value || '').trim() || 'EST Team')
+              : '';
+            const prevSavedTransMk = getTransferredMonthKeyForUserV124(uidStr);
+            const configs = { ...getStored('monthly_configs', {}) };
+            if (!configs['TRANSFERRED_USERS'] || typeof configs['TRANSFERRED_USERS'] !== 'object') configs['TRANSFERRED_USERS'] = {};
+            if (!configs['DEACTIVATED_USERS'] || typeof configs['DEACTIVATED_USERS'] !== 'object') configs['DEACTIVATED_USERS'] = {};
+            if (!configs['RESIGNED_USERS'] || typeof configs['RESIGNED_USERS'] !== 'object') configs['RESIGNED_USERS'] = {};
+
+            let storedUsers = getStored('users', DEFAULT_USERS);
+            const uIdx = storedUsers.findIndex(u => String(u.id) === uidStr);
+            if (uIdx !== -1) {
+              storedUsers[uIdx].isActive = true;
+              storedUsers[uIdx].accountStatus = nextTransState ? 'TRANSFERRED' : 'ACTIVE';
+              setStored('users', storedUsers);
+            }
+
+            const zeroProdDeletedDates = [];
+            let clearedDeactOrRes = false;
+
+            if (nextTransState) {
+              const todayD = getTodayFormatted();
+              const transDateForRecord = todayD.endsWith(chosenTransMk) ? todayD : `01/${chosenTransMk}`;
+              configs['TRANSFERRED_USERS'][uidStr] = {
+                name: targetUser.name,
+                team: targetUser.team,
+                destinationTeam: destTeamVal,
+                transferredDate: transDateForRecord,
+                transferredMonth: chosenTransMk,
+                markedBy: currentUser.name,
+                at: `${todayD} ${getNowTimeStr()}`,
+                updatedTs: Date.now()
+              };
+              // Ensure login stays active (clear any Deactivated/Resigned lock!)
+              if (configs['DEACTIVATED_USERS'][uidStr]) { delete configs['DEACTIVATED_USERS'][uidStr]; clearedDeactOrRes = true; }
+              if (configs['RESIGNED_USERS'][uidStr]) { delete configs['RESIGNED_USERS'][uidStr]; clearedDeactOrRes = true; }
+
+              // Wipe any accidental 0-kg MONTHLY_PROD_<futureMonth> rows (> chosenTransMk)
+              const allSalesNow = getStored('sales_records', []);
+              const cleanedSales = allSalesNow.filter(sr => {
+                if (!sr || String(sr.userId).trim() !== uidStr) return true;
+                const dStr = String(sr.date || '').replace(/^'/, '').trim();
+                if (!dStr.startsWith('MONTHLY_PROD_')) return true;
+                const recMk = dStr.replace('MONTHLY_PROD_', '').trim();
+                if (compareMonthKeysV96(recMk, chosenTransMk) > 0) {
+                  let prodSum = (Number(sr.ajwa) || 0) + (Number(sr.pinkSalt) || 0) + (Number(sr.blackGarlic) || 0) +
+                                (Number(sr.sunHoney) || 0) + (Number(sr.bsHoney) || 0) + (Number(sr.gawaGhee) || 0);
+                  try {
+                    const recProds = getAllConfiguredProductsForMonth(recMk) || {};
+                    Object.keys(recProds).forEach(pk => { prodSum += (Number(sr[pk]) || 0); });
+                    if (sr.extraProductsJson) {
+                      const exObj = typeof sr.extraProductsJson === 'string' ? JSON.parse(sr.extraProductsJson) : sr.extraProductsJson;
+                      if (exObj && typeof exObj === 'object') Object.values(exObj).forEach(v => { prodSum += (Number(v) || 0); });
+                    }
+                  } catch (eCustSum124) {}
+                  if (prodSum <= 0) {
+                    zeroProdDeletedDates.push(dStr);
+                    return false;
+                  }
+                }
+                return true;
+              });
+              if (zeroProdDeletedDates.length > 0) {
+                setStored('sales_records', cleanedSales);
+                markLocalSalesMutatedNow();
+              }
+            } else {
+              delete configs['TRANSFERRED_USERS'][uidStr];
+            }
+
+            setStored('monthly_configs', configs);
+            markLocalUserOrConfigMutatedNow();
+
+            const chosenLbl = (AVAILABLE_MONTHS.find(m => m.key === chosenTransMk) || { label: chosenTransMk }).label;
+            const logMeta = recordActivityLog(
+              nextTransState ? 'Transferred Agent (External View-Only)' : 'Reverted External Transfer',
+              `${currentUser.name} ${nextTransState ? `transferred ${targetUser.name} (${targetUser.id} • ${targetUser.team}) to ${destTeamVal} (Last Working Month: ${chosenLbl}, History Login Active)` : `reverted external transfer for ${targetUser.name} (${targetUser.id}) — Restored Active`}`
+            );
+
+            renderAppLayout();
+            showPortalToast(
+              nextTransState ? `Transferred to ${destTeamVal} (Last: ${chosenLbl})` : 'Transfer Reverted & Restored!',
+              nextTransState
+                ? `${targetUser.name} (${targetUser.id}) can view ${chosenLbl} history in Read-Only mode & is excluded from ${getNextMonthKeyV96(chosenTransMk)} onwards.`
+                : `${targetUser.name} (${targetUser.id}) is fully active again.`,
+              nextTransState ? 'warning' : 'success'
+            );
+
+            if (clearedDeactOrRes) {
+              await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: 'DEACTIVATED_USERS', configJson: JSON.stringify(configs['DEACTIVATED_USERS']), skipRebuild: true }).catch(() => {});
+              await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: 'RESIGNED_USERS', configJson: JSON.stringify(configs['RESIGNED_USERS']), skipRebuild: true }).catch(() => {});
+            }
+            await postToSheet('SAVE_MONTHLY_CONFIG', {
+              monthKey: 'TRANSFERRED_USERS',
+              configJson: JSON.stringify(configs['TRANSFERRED_USERS']),
+              ...logMeta
+            }).catch(() => {});
+
+            for (const delDateKey of zeroProdDeletedDates) {
+              enqueueVerifiedSalesSubmission({ userId: uidStr, date: delDateKey, team: targetUser.team }, logMeta, true);
+              await postToSheet('DELETE_SALES_RECORD', { userId: uidStr, date: delDateKey, team: targetUser.team }).catch(() => {});
+            }
+
+            const transMonthToRefresh = nextTransState ? chosenTransMk : (prevSavedTransMk || selectedMonthKey);
+            const nextMonthToRefresh = nextTransState
+              ? getNextMonthKeyV96(chosenTransMk)
+              : (prevSavedTransMk ? getNextMonthKeyV96(prevSavedTransMk) : selectedMonthKey);
+            const monthsToRebuildV124 = Array.from(new Set([transMonthToRefresh, nextMonthToRefresh].filter(mk =>
+              mk && parseMonthKeyNumV96(mk) >= 202610
+            )));
+            if (monthsToRebuildV124.length > 0) {
+              try {
+                localStorage.setItem('gb_deferred_sheet_rebuild_v118', JSON.stringify({
+                  monthKey: monthsToRebuildV124[0],
+                  monthKeys: monthsToRebuildV124,
+                  waitMetaKey: 'CFG_TRANSFERRED_USERS',
+                  waitUserId: uidStr,
+                  waitDelDates: zeroProdDeletedDates,
+                  queuedAt: Date.now()
+                }));
+              } catch (eDefReb124) {}
+            }
+          },
+          nextTransState ? 'Yes, Mark Transferred (View-Only)' : 'Yes, Revert Transfer',
+          true
+        );
+      };
+
       // Keep Leave & Absent Log showing a clean "🚪 Resigned" status row for Resigned agents,
       // while completely hiding Resigned agents from Missing Sales Reports!
       const _origComputeMissingAndLeaveV43 = computeMissingAndLeaveDataForMonth;
@@ -21339,9 +21773,11 @@ function renderChatHubView() {
 
         const rStore = window.getResignedUsersStore();
         const resignedIds = new Set(Object.keys(rStore).filter(k => rStore[k] && !rStore[k].isRemoved));
+        const tStoreV124 = window.getTransferredUsersStoreV124();
+        const transferredIdsV124 = new Set(Object.keys(tStoreV124).filter(k => tStoreV124[k] && !tStoreV124[k].isRemoved));
 
-        // Filter out any missing items for resigned agents (already excluded by isUserAccountDeactivated, double-guarded here)
-        const cleanMissing = baseRes.missingItems.filter(m => !resignedIds.has(String(m.userId).trim()));
+        // Filter out any missing items for resigned or transferred agents (double-guarded here)
+        const cleanMissing = baseRes.missingItems.filter(m => !resignedIds.has(String(m.userId).trim()) && !transferredIdsV124.has(String(m.userId).trim()));
 
         // Add a single clean "🚪 Resigned" status entry in Leave & Absent Log so their Resigned status is visible there too
         const extraResignedLeaves = [];
@@ -21368,6 +21804,31 @@ function renderChatHubView() {
               reason: 'Resigned from team (Auto-Deactivated & Hidden from Missing Reports)',
               markedBy: rInfo.markedBy || 'Admin',
               markedAt: rInfo.at || ''
+            });
+          }
+        });
+        transferredIdsV124.forEach(uid => {
+          const tInfo = tStoreV124[uid];
+          const usrObj = allUsersInCh.find(u => String(u.id) === String(uid));
+          if (!usrObj) return;
+          if (teamScopeFilter && teamScopeFilter !== 'ALL' && normalizeTeamNameAlias(usrObj.team) !== normalizeTeamNameAlias(teamScopeFilter)) return;
+          if (agentIdFilter && agentIdFilter !== 'ALL' && String(usrObj.id) !== String(agentIdFilter)) return;
+          if (currentUser && currentUser.role === 'agent' && !canViewAll(currentUser) && String(usrObj.id) !== String(currentUser.id)) return;
+          const destLbl = String((tInfo && tInfo.destinationTeam) || 'External Team').trim();
+          const alreadyInLeaveT = baseRes.leaveItems.some(lv => String(lv.userId) === String(uid) && lv.leaveType === 'Transferred');
+          if (!alreadyInLeaveT) {
+            extraResignedLeaves.push({
+              userId: String(usrObj.id),
+              userName: usrObj.name,
+              team: usrObj.team,
+              grade: usrObj.grade || 'A',
+              date: (tInfo && tInfo.transferredDate) || getTodayFormatted(),
+              dayName: 'TRANSFERRED',
+              shift: `Transferred to ${destLbl} (View-Only)`,
+              leaveType: 'Transferred',
+              reason: `Transferred to ${destLbl} — View-Only History Login Active, Excluded from Missing Reports`,
+              markedBy: (tInfo && tInfo.markedBy) || 'Admin',
+              markedAt: (tInfo && tInfo.at) || ''
             });
           }
         });
@@ -21500,9 +21961,11 @@ function renderChatHubView() {
 
         // AGENT VIEW: Clean Duty Timer Bar + Organized Incentive Card
         if (!canViewAll(u)) {
+          const isTransSelfV124 = window.isCurrentSessionUserTransferredV124();
+          const transInfoSelfV124 = isTransSelfV124 ? window.getTransferredInfoForUserV124(u) : null;
           const today = getTodayFormatted();
           const attList = getStored('attendance_records', []);
-          const rec = attList.find(a => String(a.userId) === String(u.id) && a.date === today) || ensureAgentAttendanceSession(u);
+          const rec = isTransSelfV124 ? null : (attList.find(a => String(a.userId) === String(u.id) && a.date === today) || ensureAgentAttendanceSession(u));
           const isBreak = rec && rec.status === 'On Break';
 
           const myUsers = getUsersForMonth(selectedMonthKey, true);
@@ -21602,7 +22065,22 @@ function renderChatHubView() {
                   `}
                 </div>
               </div>
-              ` : ''}
+              ` : (isTransSelfV124 ? `
+              <div class="card-dynamic px-5 py-3 border-l-4 border-l-cyan-600 bg-cyan-50/50 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center text-sm shadow-sm shrink-0">
+                    <i class="fa-solid fa-right-left"></i>
+                  </div>
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-cyan-100 text-cyan-900">Transferred${transInfoSelfV124 && transInfoSelfV124.destinationTeam ? ` • ${transInfoSelfV124.destinationTeam}` : ''}</span>
+                      <span class="text-[11px] font-bold text-slate-500">Last Working Month: <strong class="text-slate-800">${(AVAILABLE_MONTHS.find(m => m.key === getTransferredMonthKeyForUserV124(u.id)) || { label: getTransferredMonthKeyForUserV124(u.id) }).label}</strong></span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-600 mt-0.5">Read-Only History Mode — You can view all your previous sales, sprint & incentive records anytime.</p>
+                  </div>
+                </div>
+              </div>
+              ` : '')}
 
               <div class="incentive-banner p-5 rounded-2xl shadow-sm border border-amber-200/90 space-y-3">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -22819,7 +23297,13 @@ function renderChatHubView() {
           return;
         }
 
-        const user = resolveEffectiveSessionUserV97(rawUser, getEffectivePortalActiveMonthKeyStrV95());
+        const isTransLoginV124 = (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(rawUser) && String(rawUser.id) !== '10122');
+        const transLoginMkV124 = isTransLoginV124 ? getTransferredMonthKeyForUserV124(rawUser.id) : '';
+        if (isTransLoginV124 && transLoginMkV124) {
+          selectedMonthKey = transLoginMkV124;
+          localStorage.setItem('gb_selected_month', transLoginMkV124);
+        }
+        const user = resolveEffectiveSessionUserV97(rawUser, (isTransLoginV124 && transLoginMkV124) ? transLoginMkV124 : getEffectivePortalActiveMonthKeyStrV95());
         currentUser = user;
         window._lastLoginTimestampMs = Date.now();
         setStored('session_user', user);
@@ -22838,6 +23322,10 @@ function renderChatHubView() {
         init();
         setTimeout(() => {
           if (!currentUser) return;
+          if (isTransLoginV124) {
+            recordActivityLog('User Login', `Signed in (Transferred • History View-Only Mode)`, true);
+            return;
+          }
           recordActivityLog('User Login', `Signed in to the portal (${user.role.toUpperCase()})`, true);
           if (user.role === 'agent') {
             const today = getTodayFormatted();
@@ -24955,7 +25443,7 @@ function renderChatHubView() {
           if (!covDate.endsWith(mk)) return;
 
           const agObj = allUsersInCh.find(u => String(u.id) === wUid);
-          if (!agObj || isUserAccountDeactivated(agObj) || (window.isUserAccountResigned && window.isUserAccountResigned(agObj))) return;
+          if (!agObj || isUserAccountDeactivated(agObj) || (window.isUserAccountResigned && window.isUserAccountResigned(agObj)) || window.isUserAccountTransferredV124(agObj)) return;
           if (teamScopeFilter && teamScopeFilter !== 'ALL' && normalizeTeamNameAlias(agObj.team) !== normalizeTeamNameAlias(teamScopeFilter)) return;
           if (agentIdFilter && agentIdFilter !== 'ALL' && wUid !== String(agentIdFilter)) return;
           if (currentUser && currentUser.role === 'agent' && !canViewAll(currentUser) && wUid !== String(currentUser.id)) return;
@@ -26620,12 +27108,15 @@ function renderChatHubView() {
             if (joinNum > 0 && targetMkNum < joinNum) continue;
           }
 
-          // V96 Guard 2: Resigned members are preserved 100% in their resignation month,
-          // and auto-excluded from strictly later months (so Nov resigned agents don't inflate Dec targets!)
+          // V96/V124 Guard 2: Resigned & Transferred (External) members are preserved 100% in their
+          // Last Working Month & earlier months, and auto-excluded from strictly later months!
           if (u.role === 'agent' && targetMkNum > 0) {
             const resMk = getResignedMonthKeyForUserV96(uid);
             const resNum = parseMonthKeyNumV96(resMk);
             if (resNum > 0 && targetMkNum > resNum) continue;
+            const transMkV124 = getTransferredMonthKeyForUserV124(uid);
+            const transNumV124 = parseMonthKeyNumV96(transMkV124);
+            if (transNumV124 > 0 && targetMkNum > transNumV124) continue;
           }
 
           let updated = { ...u, team: normalizeTeamNameAlias(u.team) };
@@ -31182,10 +31673,18 @@ function renderChatHubView() {
                 );
                 if (!metaStillPending && !delStillPending) {
                   localStorage.removeItem('gb_deferred_sheet_rebuild_v118');
-                  const targetMk118 = String(defJob.monthKey).trim();
-                  setTimeout(() => {
-                    postToSheet('REBUILD_SHEETS', { date: `01/${targetMk118}`, monthKey: targetMk118 }).catch(() => {});
-                    showPortalToast(`Syncing ${targetMk118} Sheets...`, `Resign confirmed — updating Master & Mirror Sheets for ${targetMk118}.`, 'success');
+                  const targetMks123 = Array.isArray(defJob.monthKeys) && defJob.monthKeys.length > 0
+                    ? defJob.monthKeys.map(m => String(m || '').trim()).filter(Boolean)
+                    : [String(defJob.monthKey).trim()];
+                  setTimeout(async () => {
+                    showPortalToast(`Syncing ${targetMks123.join(' & ')} Sheets...`, `Resign confirmed — updating Master & Mirror Sheets for ${targetMks123.join(' & ')}.`, 'success');
+                    for (let mIdx = 0; mIdx < targetMks123.length; mIdx++) {
+                      const tMk = targetMks123[mIdx];
+                      await postToSheet('REBUILD_SHEETS', { date: `01/${tMk}`, monthKey: tMk }).catch(() => {});
+                      if (mIdx < targetMks123.length - 1) {
+                        await new Promise(r => setTimeout(r, 2500));
+                      }
+                    }
                   }, 600);
                 }
               }
@@ -31431,6 +31930,7 @@ function renderChatHubView() {
             String(a.id) !== String(currentUser.id) &&
             !isPendingOrFloatingAgent(a) &&
             !isUserAccountDeactivated(a) &&
+            !window.isUserAccountTransferredV124(a) &&
             getChannelForTeam(a.team) === myCh
           ).sort((a, b) => {
             const aSame = normalizeTeamNameAlias(a.team) === myTeamNorm ? 0 : 1;
@@ -33050,7 +33550,7 @@ function renderChatHubView() {
             delete obj.users[oldId];
             cfgChg = true;
           }
-          if (['USER_AVATARS', 'ROLE_PERMISSIONS', 'DEACTIVATED_USERS', 'RESIGNED_USERS', 'USER_JOIN_MONTHS'].includes(cKey)) {
+          if (['USER_AVATARS', 'ROLE_PERMISSIONS', 'DEACTIVATED_USERS', 'RESIGNED_USERS', 'TRANSFERRED_USERS', 'USER_JOIN_MONTHS'].includes(cKey)) {
             if (obj[oldId] !== undefined) {
               if (obj[newId] === undefined) obj[newId] = obj[oldId];
               delete obj[oldId];
@@ -33449,6 +33949,7 @@ function renderChatHubView() {
       getUserOnlineStatus = function(userId) {
         const uid = String(userId || '').trim();
         if (!uid) return 'Offline';
+        if (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(uid)) return 'Offline';
         ensureOnlineIndexFreshV67();
 
         if (currentUser && String(currentUser.id).trim() === uid) {
@@ -34452,6 +34953,7 @@ function renderChatHubView() {
 
           const now = Date.now();
           // While tab is visible, normal 3.5s fetchFromSheet already updates server RAM heartbeat!
+          if (window.isCurrentSessionUserTransferredV124()) return;
           if (!forcePing && !document.hidden && (now - (lastCloudFetchTime || 0)) < 35000) return;
           if (!forcePing && (now - (window._lastPresencePingSentMsV72 || 0)) < 43000) return;
 
