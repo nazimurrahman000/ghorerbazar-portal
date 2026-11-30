@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v112)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v114)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -271,6 +271,23 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      Morning (7:00 AM + 9:00 AM + 10:00 AM combined), Evening (3:00 PM), Night (active channel +
      direct All-Channels Night copy), and Full Day. Zero changes to sync, formulas, timers, other
      tabs, dark mode CSS, or Apps Script.
+   - DUTY ROSTER ULTRA-CLEAN 1-ROW UI & EXACT WHATSAPP ATTENDANCE REPORT COPY PANEL (V113):
+     Decluttered Duty Roster from 3 dense pill rows down to 1 crisp single-row filter bar (Channel,
+     Team pills with Own Team #1, Date + Today, Shift dropdown) while preserving Option 2 (All Teams
+     open, own team #1) & collapsible Floating Pool / Audit History. Added 1-click collapsible
+     "Attendance Copy" panel auto-selecting Morning/Evening/Night by time of day, outputting exact
+     clean WhatsApp Attendance Report format (Attendance Report / Date: DD Mon, YYYY / Team Channel /
+     Shift ... / aligned ID Name lines / auto Absent & Leave section from LEAVE_RECORDS_ + quick
+     UI-only Present/Absent toggle before copying). Zero changes to sync, formulas, timers, other
+     tabs, dark mode CSS, or Apps Script.
+   - DUTY ROSTER UNIFIED 1-LINE FILTER-TO-COPY TOOLBAR (V114):
+     Consolidated all Duty Roster filters & Attendance Copy into ONE ultra-clean single-row toolbar
+     (Channel pills, compact Team dropdown with Own Team #1, Date picker, Shift dropdown with Morning/
+     Evening/Night & exact times, Include TL, live "Copy <Filter>" button & "Preview / Absent" drawer).
+     Eliminated separate duplicate filter rows & duplicate copy panel controls — whatever Channel,
+     Team, Date & Shift you filter is synced 1:1 with the Roster tables, live Preview, and 1-click
+     WhatsApp Attendance Report copy. Zero changes to sync, formulas, timers, other tabs, dark mode
+     CSS, or Apps Script.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -6730,7 +6747,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       );
     }
 
-    // V109/V111/V112: Pure UI-only state & helpers for Duty Roster (Option 2: All Teams w/ Own Team #1 + Office Shift Report Copy)
+    // V109..V114: Pure UI-only state & helpers for Unified 1-Line Duty Roster Filter-to-Copy (Option 2: All Teams, Own Team #1)
     window.rosterViewChannelV109 = window.rosterViewChannelV109 || 'AUTO';
     window.rosterViewTeamV109 = window.rosterViewTeamV109 || 'AUTO';
     window.rosterFilterDateV109 = window.rosterFilterDateV109 || '';
@@ -6738,12 +6755,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     window.rosterFilterIncludeTLV109 = (typeof window.rosterFilterIncludeTLV109 === 'boolean') ? window.rosterFilterIncludeTLV109 : true;
     window.rosterShowFloatingPoolV111 = Boolean(window.rosterShowFloatingPoolV111);
     window.rosterShowAuditLogV111 = Boolean(window.rosterShowAuditLogV111);
-    window.rosterShowOfficeShiftPreviewV112 = Boolean(window.rosterShowOfficeShiftPreviewV112);
+    window.rosterShowAttendanceCopyV113 = Boolean(window.rosterShowAttendanceCopyV113);
+    window.rosterAttCopyLocalAbsentMapV113 = window.rosterAttCopyLocalAbsentMapV113 || {};
     window._lastTopBarChannelForRosterV109 = window._lastTopBarChannelForRosterV109 || null;
     window._lastMonthKeyForRosterV109 = window._lastMonthKeyForRosterV109 || null;
-    window._lastRosterShiftCopyTextV109 = '';
-    window._lastRosterShiftCopyChannelTextV112 = '';
-    window._officeShiftCopyStoreV112 = {};
+    window._lastAttendanceCopyTextV113 = '';
 
     window.setRosterViewChannelV109 = function(chKey) {
       if (currentUser && currentUser.role === 'agent') return;
@@ -6759,8 +6775,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
     window.setRosterFilterDateInputV109 = function(inputVal) {
       if (!inputVal) return;
-      const dStr = inputValToDateStr(inputVal);
-      window.rosterFilterDateV109 = dStr;
+      window.rosterFilterDateV109 = inputValToDateStr(inputVal);
       renderAppLayout();
     };
 
@@ -6769,50 +6784,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       renderAppLayout();
     };
 
-    window.setRosterFilterWeekdayV109 = function(targetDayKey) {
-      const jsDayMap = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-      const targetJsDay = jsDayMap[targetDayKey];
-      if (targetJsDay === undefined) return;
-      const parts = String(selectedMonthKey || '').split('/');
-      const mm = parseInt(parts[0], 10);
-      const yy = parseInt(parts[1], 10);
-      if (!mm || !yy) return;
-
-      const curStr = window.rosterFilterDateV109 || getTodayFormatted();
-      let anchorDate = null;
-      if (curStr.endsWith(selectedMonthKey)) {
-        const cp = curStr.split('/');
-        anchorDate = new Date(parseInt(cp[2], 10), parseInt(cp[1], 10) - 1, parseInt(cp[0], 10));
-      } else {
-        anchorDate = new Date(yy, mm - 1, 1);
-      }
-
-      let chosen = null;
-      for (let delta = 0; delta <= 6; delta++) {
-        const c1 = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() + delta);
-        if (c1.getMonth() === mm - 1 && c1.getDay() === targetJsDay) { chosen = c1; break; }
-        const c2 = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() - delta);
-        if (c2.getMonth() === mm - 1 && c2.getDay() === targetJsDay) { chosen = c2; break; }
-      }
-      if (!chosen) {
-        for (let d = 1; d <= 7; d++) {
-          const c3 = new Date(yy, mm - 1, d);
-          if (c3.getDay() === targetJsDay) { chosen = c3; break; }
-        }
-      }
-      if (chosen) {
-        window.rosterFilterDateV109 = `${String(chosen.getDate()).padStart(2, '0')}/${String(chosen.getMonth() + 1).padStart(2, '0')}/${chosen.getFullYear()}`;
-      }
-      renderAppLayout();
-    };
-
     window.setRosterFilterShiftV109 = function(shiftVal) {
-      const clean = String(shiftVal || 'ALL').trim();
-      if (clean !== 'ALL' && window.rosterFilterShiftV109 === clean) {
-        window.rosterFilterShiftV109 = 'ALL';
-      } else {
-        window.rosterFilterShiftV109 = clean;
-      }
+      window.rosterFilterShiftV109 = String(shiftVal || 'ALL').trim() || 'ALL';
       renderAppLayout();
     };
 
@@ -6831,8 +6804,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       renderAppLayout();
     };
 
-    window.toggleRosterOfficeShiftPreviewV112 = function() {
-      window.rosterShowOfficeShiftPreviewV112 = !window.rosterShowOfficeShiftPreviewV112;
+    window.toggleRosterAttendanceCopyV113 = function() {
+      window.rosterShowAttendanceCopyV113 = !window.rosterShowAttendanceCopyV113;
+      renderAppLayout();
+    };
+
+    window.setRosterAttCopyAbsentStateV113 = function(dateStr, uid, statusVal) {
+      const k = `${String(dateStr).trim()}_${String(uid).trim()}`;
+      if (!window.rosterAttCopyLocalAbsentMapV113) window.rosterAttCopyLocalAbsentMapV113 = {};
+      window.rosterAttCopyLocalAbsentMapV113[k] = (!statusVal || statusVal === 'PRESENT') ? 'PRESENT' : statusVal;
       renderAppLayout();
     };
 
@@ -6847,12 +6827,12 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
     window.copyTextToClipboardCleanV112 = function(txt, toastTitle) {
       if (!txt) {
-        showPortalToast('Nothing to Copy', 'No members scheduled in this shift for the selected date.', 'warning');
+        showPortalToast('Nothing to Copy', 'No members match the selected filter for this date.', 'warning');
         return;
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(() => {
-          showPortalToast(toastTitle || 'Duty List Copied!', 'Ready to paste directly into WhatsApp or Office Report.', 'success');
+          showPortalToast(toastTitle || 'Attendance Report Copied!', 'Ready to paste directly into WhatsApp.', 'success');
         }).catch(() => {
           showPortalToast('Copy Failed', 'Please allow clipboard permission in your browser.', 'warning');
         });
@@ -6861,22 +6841,13 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         ta.value = txt;
         document.body.appendChild(ta);
         ta.select();
-        try { document.execCommand('copy'); showPortalToast(toastTitle || 'Duty List Copied!', 'Ready to paste directly into WhatsApp or Office Report.', 'success'); } catch (e) {}
+        try { document.execCommand('copy'); showPortalToast(toastTitle || 'Attendance Report Copied!', 'Ready to paste directly into WhatsApp.', 'success'); } catch (e) {}
         document.body.removeChild(ta);
       }
     };
 
-    window.copyFilteredRosterShiftListV109 = function(mode) {
-      const txt = (mode === 'CHANNEL_ONLY')
-        ? (window._lastRosterShiftCopyChannelTextV112 || '')
-        : (window._lastRosterShiftCopyTextV109 || '');
-      window.copyTextToClipboardCleanV112(txt, mode === 'CHANNEL_ONLY' ? 'Channel Shift List Copied!' : 'Team-Wise Duty List Copied!');
-    };
-
-    window.copyOfficeShiftReportV112 = function(storeKey, labelText) {
-      const store = window._officeShiftCopyStoreV112 || {};
-      const txt = store[storeKey] || '';
-      window.copyTextToClipboardCleanV112(txt, `${labelText || 'Shift Report'} Copied!`);
+    window.copyAttendanceReportNowV113 = function(customToastTitle) {
+      window.copyTextToClipboardCleanV112(window._lastAttendanceCopyTextV113 || '', customToastTitle || 'Attendance Report Copied!');
     };
 
     function renderDutyRosterView() {
@@ -6908,7 +6879,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const jsDayToRosterKey = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
       const dayKeyToFullLabel = { sat: 'Saturday', sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday' };
 
-      // V112 Option 2: All Teams open by default, with logged-in user's own team ALWAYS pinned #1 at the top!
+      // Option 2: All Teams open by default, logged-in user's own team ALWAYS pinned #1 at the top!
       const isAgentRole = u && u.role === 'agent';
       const myOwnTeamRaw = (u && u.role !== 'supervisor') ? normalizeTeamNameAlias(u.team) : '';
       const myOwnChannel = myOwnTeamRaw ? getChannelForTeam(myOwnTeamRaw) : 'FACEBOOK';
@@ -6931,12 +6902,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         }
       }
 
-      // Option 2 default: 'ALL' (All Teams open, own team #1); clicking a specific team filters to just that team
       const defaultTeamForView = 'ALL';
       let activeTeamFilter = 'ALL';
-      if (window.rosterViewTeamV109 === 'AUTO' || window.rosterViewTeamV109 === 'ALL') {
-        activeTeamFilter = 'ALL';
-      } else if (effChTeams.includes(window.rosterViewTeamV109)) {
+      if (window.rosterViewTeamV109 !== 'AUTO' && window.rosterViewTeamV109 !== 'ALL' && effChTeams.includes(window.rosterViewTeamV109)) {
         activeTeamFilter = window.rosterViewTeamV109;
       }
 
@@ -6952,13 +6920,25 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const isPickedDateToday = (activeDateStr === todayStr);
       const activeDateInputVal = `${dParts[2]}-${dParts[1]}-${dParts[0]}`;
 
-      // Resolve effective shift on activeDateStr (includes Same-Day Shift Swaps & Duty Swaps)
+      function formatAttendanceDateV113(dateStr) {
+        const p = String(dateStr || '').split('/');
+        if (p.length !== 3) return dateStr;
+        const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const mIdx = parseInt(p[1], 10) - 1;
+        return (mIdx >= 0 && mIdx < 12) ? `${p[0]} ${mNames[mIdx]}, ${p[2]}` : dateStr;
+      }
+      const formattedAttDate = formatAttendanceDateV113(activeDateStr);
+
+      // Resolve effective shift & leave/absent status on activeDateStr (swap-aware!)
       const activeDateInSelectedMonth = activeDateStr.endsWith(selectedMonthKey);
       const sameDaySwapsMapV109 = (activeDateInSelectedMonth && typeof window.getSameDayShiftSwapsStoreForMonth === 'function')
         ? (window.getSameDayShiftSwapsStoreForMonth(selectedMonthKey) || {})
         : {};
       const dutySwapsMapV109 = (activeDateInSelectedMonth && typeof window.getDutySwapsStoreForMonth === 'function')
         ? (window.getDutySwapsStoreForMonth(selectedMonthKey) || {})
+        : {};
+      const leaveRecordsMapV113 = (activeDateInSelectedMonth && typeof getLeaveRecordsStoreForMonth === 'function')
+        ? (getLeaveRecordsStoreForMonth(selectedMonthKey) || {})
         : {};
 
       function getRowShiftOnActiveDateV109(row) {
@@ -6980,7 +6960,17 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         return { shift: baseShift, isSwapped: false, baseShift };
       }
 
-      // Scoped roster for channel & optional team
+      function classifyOfficeShiftGroupV112(shiftLabel) {
+        const up = String(shiftLabel || '').trim().toUpperCase();
+        if (!up || up === 'DO' || up.includes('OFF')) return 'DO';
+        if (up.includes('NIGHT') || up.includes('11:00 PM') || up.includes('11 PM')) return 'NIGHT';
+        if (up.includes('3:00') || up.includes('EVENING')) return 'EVENING';
+        if (up.includes('AM') || up.includes('MORNING')) return 'MORNING';
+        if (up.includes('PM')) return 'EVENING';
+        return 'OTHER';
+      }
+
+      // Scoped roster for active Channel & Team filter
       const channelRoster = allRoster.filter(r => effRosterCh === 'ALL_CHANNELS' || getChannelForTeam(r.team) === effRosterCh);
       const activeTeamsRoster = channelRoster.filter(r => {
         const tn = normalizeTeamNameAlias(r.team);
@@ -6993,11 +6983,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         ? activeTeamsRoster
         : activeTeamsRoster.filter(r => !r.isTL && !ALL_TL_IDS_SET.has(String(r.id)));
 
-      // Compute exact per-shift counts for activeDateStr across current Channel/Team filter
       const configuredShifts = (window.getActiveShiftOptionsV59 ? window.getActiveShiftOptionsV59() : SHIFT_OPTIONS).slice();
       const shiftCountsMap = {};
       configuredShifts.forEach(s => { shiftCountsMap[s] = 0; });
       const rowShiftCache = new Map();
+      let morningGroupCount = 0, eveningGroupCount = 0, nightGroupCount = 0;
       shiftPoolRows.forEach(r => {
         const info = getRowShiftOnActiveDateV109(r);
         rowShiftCache.set(String(r.id), info);
@@ -7006,6 +6996,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           configuredShifts.push(info.shift);
         }
         shiftCountsMap[info.shift]++;
+        const grp = classifyOfficeShiftGroupV112(info.shift);
+        if (grp === 'MORNING') morningGroupCount++;
+        else if (grp === 'EVENING') eveningGroupCount++;
+        else if (grp === 'NIGHT') nightGroupCount++;
       });
 
       const activeShiftFilter = (window.rosterFilterShiftV109 && window.rosterFilterShiftV109 !== 'ALL')
@@ -7013,53 +7007,47 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         : 'ALL';
       const isShiftFilterActive = activeShiftFilter !== 'ALL';
 
-      const visibleShiftPills = configuredShifts.filter(sh => {
+      function matchesActiveShiftFilterV113(shiftLabel) {
+        if (!isShiftFilterActive) return true;
+        if (activeShiftFilter === 'GROUP_MORNING') return classifyOfficeShiftGroupV112(shiftLabel) === 'MORNING';
+        if (activeShiftFilter === 'GROUP_EVENING') return classifyOfficeShiftGroupV112(shiftLabel) === 'EVENING';
+        if (activeShiftFilter === 'GROUP_NIGHT') return classifyOfficeShiftGroupV112(shiftLabel) === 'NIGHT';
+        return shiftLabel === activeShiftFilter;
+      }
+
+      const visibleIndividualShifts = configuredShifts.filter(sh => {
         if (sh === '9:00 AM' && (effRosterCh === 'FACEBOOK' || (activeTeamFilter !== 'ALL' && getChannelForTeam(activeTeamFilter) === 'FACEBOOK')) && (shiftCountsMap[sh] || 0) === 0) return false;
         return true;
       });
+      const morningOptionLabel = (shiftCountsMap['9:00 AM'] > 0) ? 'Morning (7+9+10 AM)' : 'Morning (7+10 AM)';
 
       // =========================================================================
-      // V112: OFFICE SHIFT-WISE REPORT BUILDER (CHANNEL-WISE, ZERO TEAM NAMES!)
-      // Groups: Morning (7:00 AM + 9:00 AM + 10:00 AM), Evening (3:00 PM), Night (11:00 PM)
+      // V114: 1:1 FILTER-SYNCED CLEAN WHATSAPP ATTENDANCE REPORT BUILDER
+      // Copies EXACTLY what is currently filtered (Channel + Team + Date + Shift + Include TL)!
       // =========================================================================
-      function classifyOfficeShiftGroupV112(shiftLabel) {
-        const up = String(shiftLabel || '').trim().toUpperCase();
-        if (!up || up === 'DO' || up.includes('OFF')) return 'DO';
-        if (up.includes('NIGHT') || up.includes('11:00 PM') || up.includes('11 PM')) return 'NIGHT';
-        if (up.includes('3:00') || up.includes('EVENING')) return 'EVENING';
-        if (up.includes('AM') || up.includes('MORNING')) return 'MORNING';
-        if (up.includes('PM')) return 'EVENING';
-        return 'OTHER';
+      function resolveEffectiveAbsentStatusV113(uid) {
+        const cleanUid = String(uid || '').trim();
+        const localOverride = (window.rosterAttCopyLocalAbsentMapV113 || {})[`${activeDateStr}_${cleanUid}`];
+        if (localOverride === 'PRESENT') return '';
+        if (localOverride) return localOverride;
+        const lvRec = leaveRecordsMapV113[`${cleanUid}_${activeDateStr}`];
+        if (lvRec && !lvRec.isRemoved) {
+          const lt = String(lvRec.leaveType || 'Absent').trim();
+          if (lt === 'Extra Day Off') return '__DO_SWAP__';
+          return lt;
+        }
+        return '';
       }
 
-      const allDynamicTeamsOmniV112 = getDynamicTeamsForChannel('ALL_CHANNELS');
-      function getChannelActiveRowsForOfficeV112(chKey) {
-        return allRoster
-          .filter(r => {
-            const tn = normalizeTeamNameAlias(r.team);
-            if (!allDynamicTeamsOmniV112.includes(tn)) return false;
-            if (getChannelForTeam(tn) !== chKey) return false;
-            if (!includeTLV109 && (r.isTL || ALL_TL_IDS_SET.has(String(r.id)))) return false;
-            return true;
-          })
-          .map(r => {
-            const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
-            return { ...r, _effShift: info.shift, _isSwapped: info.isSwapped, _group: classifyOfficeShiftGroupV112(info.shift) };
-          });
-      }
-
-      const fbOfficeRowsV112 = getChannelActiveRowsForOfficeV112('FACEBOOK');
-      const waOfficeRowsV112 = getChannelActiveRowsForOfficeV112('WHATSAPP');
-
-      function groupRowsByShiftTimeV112(rowsList) {
+      function groupMembersByShiftTimeV113(list) {
         const preferredOrder = ['7:00 AM', '8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '3:00 PM', 'Night', 'DO'];
         const map = new Map();
-        rowsList.forEach(r => {
-          const sh = r._effShift || '3:00 PM';
-          if (!map.has(sh)) map.set(sh, []);
-          map.get(sh).push(r);
+        list.forEach(m => {
+          const t = m._effShift || '3:00 PM';
+          if (!map.has(t)) map.set(t, []);
+          map.get(t).push(m);
         });
-        const sortedKeys = Array.from(map.keys()).sort((a, b) => {
+        const keys = Array.from(map.keys()).sort((a, b) => {
           const ia = preferredOrder.indexOf(a);
           const ib = preferredOrder.indexOf(b);
           if (ia !== -1 && ib !== -1) return ia - ib;
@@ -7067,136 +7055,228 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           if (ib !== -1) return 1;
           return a.localeCompare(b);
         });
-        return sortedKeys.map(k => ({ timeLabel: k, members: map.get(k) }));
+        return keys.map(k => ({ timeLabel: k, members: map.get(k) }));
       }
 
-      function formatOfficeShiftSectionLinesV112(chDisplayName, chIcon, groupKey, rowsForGroup) {
-        if (!rowsForGroup || rowsForGroup.length === 0) return [];
-        const timeBuckets = groupRowsByShiftTimeV112(rowsForGroup);
-        const lines = [];
-        const groupTitle = groupKey === 'MORNING'
-          ? `Morning Shift (${timeBuckets.map(b => b.timeLabel).join(' + ')})`
-          : (groupKey === 'EVENING' ? 'Evening Shift (3:00 PM)' : 'Night Shift (11:00 PM)');
-        lines.push(`${chIcon} ${chDisplayName} — ${groupTitle} [${rowsForGroup.length}]`);
-        if (timeBuckets.length === 1) {
-          timeBuckets[0].members.forEach((m, idx) => {
-            lines.push(`${idx + 1}. ${m.name} (${m.id})${m.isTL ? ' [TL]' : ''}${m._isSwapped ? ' [Swapped]' : ''}`);
-          });
-        } else {
-          timeBuckets.forEach(bkt => {
-            lines.push(`• ${bkt.timeLabel} (${bkt.members.length}):`);
-            bkt.members.forEach((m, idx) => {
-              lines.push(`  ${idx + 1}. ${m.name} (${m.id})${m.isTL ? ' [TL]' : ''}${m._isSwapped ? ' [Swapped]' : ''}`);
-            });
-          });
+      function formatMemberLineV113(m, absentReason) {
+        const idCol = String(m.id || '').trim().padEnd(7, ' ');
+        const tlTag = m.isTL ? ' (TL)' : '';
+        if (absentReason) {
+          const reasonTag = (absentReason !== 'Absent') ? ` (${absentReason})` : '';
+          return `${idCol} ${m.name}${tlTag}${reasonTag}`;
         }
-        return lines;
+        return `${idCol} ${m.name}${tlTag}`;
       }
 
-      function buildOfficeCopyPayloadV112(scopeChKey, shiftGroupKey) {
-        const targetChannels = scopeChKey === 'ALL_CHANNELS'
-          ? (myOwnChannel === 'WHATSAPP' ? ['WHATSAPP', 'FACEBOOK'] : ['FACEBOOK', 'WHATSAPP'])
-          : [scopeChKey];
-        const groupsToInclude = shiftGroupKey === 'FULL_DAY' ? ['MORNING', 'EVENING', 'NIGHT'] : [shiftGroupKey];
-        const scopeTitle = scopeChKey === 'FACEBOOK'
-          ? 'Facebook Channel'
-          : (scopeChKey === 'WHATSAPP' ? 'WhatsApp Channel' : 'All Channels (Facebook + WhatsApp)');
-        const shiftTitle = shiftGroupKey === 'MORNING'
-          ? 'Morning Shift Duty'
-          : (shiftGroupKey === 'EVENING' ? 'Evening Shift Duty (3:00 PM)' : (shiftGroupKey === 'NIGHT' ? 'Night Shift Duty (11:00 PM)' : 'Full Day Shift Duty Report'));
+      function buildCurrentFilteredAttendanceReportV114() {
+        const teamRankMap = new Map(effChTeams.map((t, i) => [t, i]));
+        const isDOFilter = (activeShiftFilter === 'DO');
+        const isAllShiftsMode = !isShiftFilterActive;
 
-        let grandCnt = 0;
-        const bodyChunks = [];
-        targetChannels.forEach(ck => {
-          const chName = ck === 'WHATSAPP' ? 'WhatsApp Channel' : 'Facebook Channel';
-          const chIcon = ck === 'WHATSAPP' ? '📗' : '📘';
-          const chRows = ck === 'WHATSAPP' ? waOfficeRowsV112 : fbOfficeRowsV112;
-          groupsToInclude.forEach(gk => {
-            const gRows = chRows.filter(r => r._group === gk);
-            if (gRows.length > 0) {
-              grandCnt += gRows.length;
-              bodyChunks.push(formatOfficeShiftSectionLinesV112(chName, chIcon, gk, gRows).join('\n'));
-            }
+        // Exact rows matching current Channel + Team + Include TL + Shift filter on activeDateStr
+        const matchedPool = shiftPoolRows
+          .map(r => {
+            const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
+            return { ...r, _effShift: info.shift, _isSwapped: info.isSwapped, _ch: getChannelForTeam(r.team), _grp: classifyOfficeShiftGroupV112(info.shift) };
+          })
+          .filter(m => {
+            if (isAllShiftsMode) return m._grp !== 'DO'; // Full day report excludes DO
+            return matchesActiveShiftFilterV113(m._effShift);
+          })
+          .sort((a, b) => {
+            if (Boolean(b.isTL) !== Boolean(a.isTL)) return b.isTL ? 1 : -1;
+            const ra = teamRankMap.has(normalizeTeamNameAlias(a.team)) ? teamRankMap.get(normalizeTeamNameAlias(a.team)) : 99;
+            const rb = teamRankMap.has(normalizeTeamNameAlias(b.team)) ? teamRankMap.get(normalizeTeamNameAlias(b.team)) : 99;
+            return ra - rb;
           });
+
+        const scheduledAll = [];
+        const presentAll = [];
+        const absentAll = [];
+        matchedPool.forEach(m => {
+          if (isDOFilter) {
+            scheduledAll.push({ ...m, _absentReason: '' });
+            presentAll.push({ ...m, _absentReason: '' });
+            return;
+          }
+          const absState = resolveEffectiveAbsentStatusV113(m.id);
+          if (absState === '__DO_SWAP__') return;
+          const rec = { ...m, _absentReason: absState };
+          scheduledAll.push(rec);
+          if (absState) absentAll.push(rec);
+          else presentAll.push(rec);
         });
 
-        if (grandCnt === 0) return { count: 0, text: '' };
-        const header = [
-          `📋 ${scopeTitle} — ${shiftTitle}`,
-          `📅 ${cleanDisplayDate(activeDateStr)} (${activeDayLabel}) | Total: ${grandCnt}`
+        // Header reflects exact current filter (No individual team names when All Teams is selected!)
+        const teamHeaderLine = (activeTeamFilter !== 'ALL')
+          ? activeTeamFilter
+          : (effRosterCh === 'FACEBOOK' ? 'Team Facebook' : (effRosterCh === 'WHATSAPP' ? 'Team WhatsApp' : 'Team Facebook & WhatsApp'));
+
+        const shiftHeaderLine = isAllShiftsMode
+          ? 'All Working Shifts'
+          : (activeShiftFilter === 'GROUP_MORNING'
+            ? 'Shift Morning'
+            : (activeShiftFilter === 'GROUP_EVENING' || activeShiftFilter === '3:00 PM'
+              ? 'Shift Evening'
+              : (activeShiftFilter === 'GROUP_NIGHT' || activeShiftFilter === 'Night'
+                ? 'Shift Night'
+                : (activeShiftFilter === 'DO' ? 'Day Off (DO)' : `Shift ${activeShiftFilter}`))));
+
+        const lines = [
+          'Attendance Report',
+          `Date: ${formattedAttDate}`,
+          teamHeaderLine,
+          shiftHeaderLine,
+          '',
+          ''
         ];
+
+        const targetChannels = (effRosterCh === 'ALL_CHANNELS' && activeTeamFilter === 'ALL')
+          ? (myOwnChannel === 'WHATSAPP' ? ['WHATSAPP', 'FACEBOOK'] : ['FACEBOOK', 'WHATSAPP'])
+          : [effRosterCh === 'ALL_CHANNELS' ? getChannelForTeam(activeTeamFilter) : effRosterCh];
+
+        const bodyChunks = [];
+        targetChannels.forEach(ck => {
+          const chPresent = presentAll.filter(m => m._ch === ck);
+          if (chPresent.length === 0) return;
+          const secLines = [];
+          if (targetChannels.length > 1) {
+            secLines.push(ck === 'WHATSAPP' ? 'WhatsApp' : 'Facebook');
+          }
+          if (isAllShiftsMode) {
+            const grpOrder = [
+              { key: 'MORNING', label: 'Shift Morning' },
+              { key: 'EVENING', label: 'Shift Evening' },
+              { key: 'NIGHT',   label: 'Shift Night' }
+            ];
+            let firstGrp = true;
+            grpOrder.forEach(go => {
+              const gRows = chPresent.filter(m => m._grp === go.key);
+              if (gRows.length === 0) return;
+              if (!firstGrp) secLines.push('');
+              firstGrp = false;
+              secLines.push(go.label);
+              const tBkts = groupMembersByShiftTimeV113(gRows);
+              if (tBkts.length === 1) {
+                tBkts[0].members.forEach(m => secLines.push(formatMemberLineV113(m, '')));
+              } else {
+                tBkts.forEach((tb, bi) => {
+                  if (bi > 0) secLines.push('');
+                  secLines.push(tb.timeLabel);
+                  tb.members.forEach(m => secLines.push(formatMemberLineV113(m, '')));
+                });
+              }
+            });
+          } else {
+            const tBkts = groupMembersByShiftTimeV113(chPresent);
+            if (tBkts.length === 1) {
+              tBkts[0].members.forEach(m => secLines.push(formatMemberLineV113(m, '')));
+            } else {
+              tBkts.forEach((tb, bi) => {
+                if (bi > 0) secLines.push('');
+                secLines.push(tb.timeLabel);
+                tb.members.forEach(m => secLines.push(formatMemberLineV113(m, '')));
+              });
+            }
+          }
+          bodyChunks.push(secLines.join('\n'));
+        });
+
+        if (bodyChunks.length > 0) {
+          lines.push(bodyChunks.join('\n\n'));
+        }
+        if (absentAll.length > 0) {
+          lines.push('');
+          lines.push('Absent');
+          absentAll.forEach(m => lines.push(formatMemberLineV113(m, m._absentReason)));
+        }
+
+        // Dynamic button label so user always knows EXACTLY what 1-click Copy will copy!
+        const copyShortLabel = isAllShiftsMode
+          ? `Copy Day (${presentAll.length})`
+          : (activeShiftFilter === 'GROUP_MORNING'
+            ? `Copy Morning (${presentAll.length})`
+            : (activeShiftFilter === 'GROUP_EVENING'
+              ? `Copy Evening (${presentAll.length})`
+              : (activeShiftFilter === 'GROUP_NIGHT'
+                ? `Copy Night (${presentAll.length})`
+                : `Copy ${activeShiftFilter} (${presentAll.length})`)));
+
         return {
-          count: grandCnt,
-          text: `${header.join('\n')}\n\n${bodyChunks.join('\n\n')}`
+          text: scheduledAll.length > 0 ? lines.join('\n') : '',
+          scheduledAll,
+          totalPresent: presentAll.length,
+          totalAbsent: absentAll.length,
+          copyShortLabel,
+          scopeDesc: `${teamHeaderLine} • ${shiftHeaderLine} • ${formattedAttDate}`
         };
       }
 
-      const officeMorningPayload = buildOfficeCopyPayloadV112(effRosterCh, 'MORNING');
-      const officeEveningPayload = buildOfficeCopyPayloadV112(effRosterCh, 'EVENING');
-      const officeNightPayload = buildOfficeCopyPayloadV112(effRosterCh, 'NIGHT');
-      const officeNightAllPayload = buildOfficeCopyPayloadV112('ALL_CHANNELS', 'NIGHT');
-      const officeFullDayPayload = buildOfficeCopyPayloadV112(effRosterCh, 'FULL_DAY');
+      const currentReportV114 = buildCurrentFilteredAttendanceReportV114();
+      window._lastAttendanceCopyTextV113 = currentReportV114.text;
 
-      window._officeShiftCopyStoreV112 = {
-        MORNING: officeMorningPayload.text,
-        EVENING: officeEveningPayload.text,
-        NIGHT: officeNightPayload.text,
-        NIGHT_ALL: officeNightAllPayload.text,
-        FULL_DAY: officeFullDayPayload.text
-      };
+      // Clean Collapsible Preview & Quick Present/Absent Drawer (100% synced with the main filter bar — zero duplicate controls!)
+      let attendancePreviewDrawerHtml = '';
+      if (window.rosterShowAttendanceCopyV113) {
+        const isDOView = (activeShiftFilter === 'DO');
+        attendancePreviewDrawerHtml = `
+          <div class="card-dynamic p-4 border-2 border-emerald-300 bg-white space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-black inline-flex items-center gap-1.5">
+                  <i class="fa-brands fa-whatsapp text-xs"></i> Attendance Preview
+                </span>
+                <span class="text-xs font-black text-slate-800">${currentReportV114.scopeDesc}</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                  Present: ${currentReportV114.totalPresent}${currentReportV114.totalAbsent > 0 ? ` • Absent: ${currentReportV114.totalAbsent}` : ''}
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="window.copyAttendanceReportNowV113('${currentReportV114.copyShortLabel} Copied!')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-xs cursor-pointer">
+                  <i class="fa-regular fa-copy"></i> Copy for WhatsApp
+                </button>
+                <button type="button" onclick="window.toggleRosterAttendanceCopyV113()" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 inline-flex items-center justify-center cursor-pointer" title="Close Preview">
+                  <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+              </div>
+            </div>
 
-      const morningHas9Am = (effRosterCh === 'WHATSAPP' || effRosterCh === 'ALL_CHANNELS') &&
-        (waOfficeRowsV112.some(r => r._effShift === '9:00 AM'));
-      const morningBtnLabel = morningHas9Am ? 'Morning (7+9+10 AM)' : 'Morning (7+10 AM)';
-
-      function getShiftPillVisualV109(sh, isSelected) {
-        const up = String(sh || '').toUpperCase();
-        if (up === 'DO') {
-          return {
-            icon: 'fa-bed',
-            cls: isSelected
-              ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
-              : 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100'
-          };
-        }
-        if (up.includes('NIGHT') || up.includes('11:00')) {
-          return {
-            icon: 'fa-moon',
-            cls: isSelected
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-              : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-          };
-        }
-        if (up.includes('7:00') || up.includes('9:00')) {
-          return {
-            icon: 'fa-sun',
-            cls: isSelected
-              ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-              : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-          };
-        }
-        if (up.includes('10:00')) {
-          return {
-            icon: 'fa-clock',
-            cls: isSelected
-              ? 'bg-cyan-600 text-white border-cyan-600 shadow-sm'
-              : 'bg-cyan-50 text-cyan-800 border-cyan-200 hover:bg-cyan-100'
-          };
-        }
-        if (up.includes('3:00')) {
-          return {
-            icon: 'fa-cloud-sun',
-            cls: isSelected
-              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-              : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
-          };
-        }
-        return {
-          icon: 'fa-business-time',
-          cls: isSelected
-            ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
-            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-        };
+            <div class="grid grid-cols-1 ${isDOView ? '' : 'lg:grid-cols-12'} gap-4">
+              <div class="${isDOView ? '' : 'lg:col-span-7'}">
+                <pre class="p-4 rounded-2xl bg-slate-900 text-slate-100 text-xs font-mono leading-relaxed whitespace-pre-wrap overflow-x-auto max-h-80 border border-slate-700 select-all">${currentReportV114.text ? currentReportV114.text.replace(/</g, '&lt;').replace(/>/g, '&gt;') : 'No members scheduled for this filter on ' + formattedAttDate + '.'}</pre>
+              </div>
+              ${!isDOView ? `
+              <div class="lg:col-span-5 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-black text-slate-700">Quick Present / Absent (${currentReportV114.scheduledAll.length})</span>
+                  <span class="text-[10px] font-bold text-slate-400">Auto-reads Leave log</span>
+                </div>
+                <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-slate-50">
+                  ${currentReportV114.scheduledAll.length === 0 ? `<p class="p-4 text-center text-xs font-bold text-slate-400">No members in this filter.</p>` : currentReportV114.scheduledAll.map(m => {
+                    const curSt = m._absentReason || 'PRESENT';
+                    return `
+                      <div class="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 truncate">
+                          <span class="font-mono text-[10px] text-slate-400 mr-1">${m.id}</span>
+                          <span class="font-bold ${curSt !== 'PRESENT' ? 'line-through text-rose-600' : 'text-slate-800'}">${m.name}</span>
+                          ${m.isTL ? `<span class="ml-1 text-[9px] font-black text-emerald-700">(TL)</span>` : ''}
+                        </div>
+                        <select onchange="window.setRosterAttCopyAbsentStateV113('${activeDateStr}', '${m.id}', this.value)" class="px-2 py-0.5 rounded-lg text-[10px] font-black border cursor-pointer shrink-0 ${curSt === 'PRESENT' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}">
+                          <option value="PRESENT" ${curSt === 'PRESENT' ? 'selected' : ''}>Present</option>
+                          <option value="Absent" ${curSt === 'Absent' ? 'selected' : ''}>Absent</option>
+                          <option value="Casual Leave" ${curSt === 'Casual Leave' ? 'selected' : ''}>Casual Leave</option>
+                          <option value="Sick Leave" ${curSt === 'Sick Leave' ? 'selected' : ''}>Sick Leave</option>
+                          <option value="Emergency Leave" ${curSt === 'Emergency Leave' ? 'selected' : ''}>Emergency Leave</option>
+                        </select>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
       }
 
       const roster = channelRoster;
@@ -7251,7 +7331,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           ? allTeamRows.filter(r => {
               if (!includeTLV109 && (r.isTL || ALL_TL_IDS_SET.has(String(r.id)))) return false;
               const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
-              return info.shift === activeShiftFilter;
+              return matchesActiveShiftFilterV113(info.shift);
             })
           : allTeamRows;
         const canEditThisTeam = isEditable && !isCurrentChannelReadOnlyForUser(u) && (isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(teamName));
@@ -7266,7 +7346,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 ${isMyOwnTeamCard ? `<span class="px-2 py-0.5 rounded-full bg-white/25 text-white text-[9px] font-black tracking-wide">MY TEAM</span>` : ''}
               </div>
               <span class="px-2.5 py-0.5 rounded bg-white/20 text-[10px]">
-                ${isShiftFilterActive ? `${teamRows.length} / ${allTeamRows.length} on ${activeShiftFilter} (${activeDayLabel.slice(0, 3)})` : `${allTeamRows.length} Members`}
+                ${isShiftFilterActive ? `${teamRows.length} / ${allTeamRows.length} Matched (${activeDayLabel.slice(0, 3)})` : `${allTeamRows.length} Members`}
               </span>
             </div>
             <div class="overflow-x-auto">
@@ -7283,14 +7363,14 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                         ${isSelDay ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">${isPickedDateToday ? 'TODAY' : 'DAY'}</span>` : ''}
                       </th>`;
                     }).join('')}
-                    ${canEditThisTeam ? `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap">Release / Action</th>` : ''}
+                    ${canEditThisTeam ? `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap">Action</th>` : ''}
                   </tr>
                 </thead>
                 <tbody>
                   ${teamRows.length === 0 ? `
                     <tr>
                       <td colspan="${canEditThisTeam ? 11 : 10}" class="px-4 py-5 text-center text-xs font-bold text-slate-400">
-                        No members in ${teamName} scheduled for <strong class="text-slate-700">${activeShiftFilter}</strong> on <strong>${cleanDisplayDate(activeDateStr)} (${activeDayLabel})</strong>.
+                        No members in ${teamName} scheduled for this shift on <strong>${formattedAttDate} (${activeDayLabel})</strong>.
                       </td>
                     </tr>
                   ` : teamRows.map((r, idx) => {
@@ -7344,197 +7424,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         return !allActiveTeamNames.includes(t) || isPendingOrFloatingAgent(usr);
       });
 
-      // Option 2: All Teams open by default, user's own team ALWAYS #1!
       const orderedDisplayTeams = effChTeams.filter(tn => activeTeamFilter === 'ALL' || tn === activeTeamFilter);
-
-      // Build Optional Office Shift-Wise Preview Card (Morning / Evening / Night — Channel-wise, No Team Names)
-      let officePreviewHtml = '';
-      if (window.rosterShowOfficeShiftPreviewV112) {
-        const previewChs = effRosterCh === 'ALL_CHANNELS'
-          ? (myOwnChannel === 'WHATSAPP' ? ['WHATSAPP', 'FACEBOOK'] : ['FACEBOOK', 'WHATSAPP'])
-          : [effRosterCh];
-        const shiftBlocksMeta = [
-          { key: 'MORNING', title: morningBtnLabel, icon: 'fa-sun', badge: 'bg-amber-500 text-white', copyKey: 'MORNING', count: officeMorningPayload.count },
-          { key: 'EVENING', title: 'Evening (3:00 PM)', icon: 'fa-cloud-sun', badge: 'bg-blue-600 text-white', copyKey: 'EVENING', count: officeEveningPayload.count },
-          { key: 'NIGHT',   title: 'Night (11:00 PM)',  icon: 'fa-moon', badge: 'bg-indigo-600 text-white', copyKey: 'NIGHT', count: officeNightPayload.count }
-        ];
-        officePreviewHtml = `
-          <div class="card-dynamic p-4 border-2 border-emerald-200 bg-white space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-black inline-flex items-center gap-1.5">
-                  <i class="fa-solid fa-clipboard-list"></i> Office Shift-Wise Duty Preview
-                </span>
-                <span class="text-xs font-black text-slate-800">
-                  ${effChMeta.fullTitle} • ${cleanDisplayDate(activeDateStr)} (${activeDayLabel})
-                </span>
-                <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-extrabold">Channel-Wise • No Team Names</span>
-              </div>
-              <button type="button" onclick="window.toggleRosterOfficeShiftPreviewV112()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-extrabold cursor-pointer">
-                <i class="fa-solid fa-xmark mr-1"></i>Close Preview
-              </button>
-            </div>
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-              ${shiftBlocksMeta.map(sb => {
-                const sectionsHtml = previewChs.map(ck => {
-                  const rowsForCh = (ck === 'WHATSAPP' ? waOfficeRowsV112 : fbOfficeRowsV112).filter(r => r._group === sb.key);
-                  if (rowsForCh.length === 0) return '';
-                  const chLabel = ck === 'WHATSAPP' ? 'WhatsApp Channel' : 'Facebook Channel';
-                  const chBadgeCls = ck === 'WHATSAPP' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800';
-                  const timeBkts = groupRowsByShiftTimeV112(rowsForCh);
-                  return `
-                    <div class="space-y-1.5">
-                      <div class="flex items-center justify-between">
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-black ${chBadgeCls}">${chLabel}</span>
-                        <span class="text-[10px] font-black text-slate-500">${rowsForCh.length}</span>
-                      </div>
-                      ${timeBkts.map(tb => `
-                        <div class="space-y-1">
-                          ${timeBkts.length > 1 ? `<div class="text-[10px] font-black text-slate-500 uppercase pt-0.5">${tb.timeLabel} (${tb.members.length})</div>` : ''}
-                          <div class="flex flex-wrap gap-1">
-                            ${tb.members.map(m => `
-                              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-800">
-                                <span class="font-mono text-[9px] text-slate-400">${m.id}</span>
-                                <span>${m.name}</span>
-                                ${m.isTL ? '<span class="px-1 rounded bg-emerald-100 text-emerald-800 text-[8px] font-black">TL</span>' : ''}
-                                ${m._isSwapped ? '<span class="px-1 rounded bg-purple-100 text-purple-800 text-[8px] font-black">Swap</span>' : ''}
-                              </span>
-                            `).join('')}
-                          </div>
-                        </div>
-                      `).join('')}
-                    </div>
-                  `;
-                }).filter(Boolean).join('<div class="border-t border-slate-200 my-2"></div>');
-                return `
-                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-2.5">
-                    <div class="space-y-2">
-                      <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200">
-                        <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 ${sb.badge}">
-                          <i class="fa-solid ${sb.icon}"></i> ${sb.title}
-                        </span>
-                        <button type="button" onclick="window.copyOfficeShiftReportV112('${sb.copyKey}', '${sb.title}')" class="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black cursor-pointer inline-flex items-center gap-1">
-                          <i class="fa-regular fa-copy"></i> Copy (${sb.count})
-                        </button>
-                      </div>
-                      ${sectionsHtml || `<p class="text-[11px] font-bold text-slate-400 text-center py-2">No members scheduled</p>`}
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        `;
-      }
-
-      // Build Live "Who's On Duty" Spotlight Card & both Copy formats when a specific shift pill is clicked
-      let dutySpotlightHtml = '';
-      if (isShiftFilterActive) {
-        const matchedRowsAll = shiftPoolRows.filter(r => {
-          const info = rowShiftCache.get(String(r.id)) || getRowShiftOnActiveDateV109(r);
-          return info.shift === activeShiftFilter;
-        });
-
-        // 1) Team-wise copy text
-        const copyLinesTeam = [
-          `📋 ${activeTeamFilter !== 'ALL' ? activeTeamFilter : effChMeta.name} — ${activeShiftFilter} Duty (${cleanDisplayDate(activeDateStr)}, ${activeDayLabel})`,
-          `Total: ${matchedRowsAll.length} ${includeTLV109 ? 'Members' : 'Agents'}`
-        ];
-        // 2) Clean Channel-only copy text (NO team names!)
-        const copyLinesChannel = [
-          `📋 ${effChMeta.fullTitle} — ${activeShiftFilter} Duty`,
-          `📅 ${cleanDisplayDate(activeDateStr)} (${activeDayLabel}) | Total: ${matchedRowsAll.length}`
-        ];
-        const chGroupsForCopy = effRosterCh === 'ALL_CHANNELS'
-          ? (myOwnChannel === 'WHATSAPP' ? ['WHATSAPP', 'FACEBOOK'] : ['FACEBOOK', 'WHATSAPP'])
-          : [effRosterCh];
-        chGroupsForCopy.forEach(ck => {
-          const chMatches = matchedRowsAll.filter(r => getChannelForTeam(r.team) === ck);
-          if (chMatches.length === 0) return;
-          const chTitle = ck === 'WHATSAPP' ? '📗 WhatsApp Channel' : '📘 Facebook Channel';
-          copyLinesChannel.push(`\n${chTitle} — ${activeShiftFilter} (${chMatches.length}):`);
-          chMatches.forEach((m, i) => {
-            const info = rowShiftCache.get(String(m.id)) || getRowShiftOnActiveDateV109(m);
-            copyLinesChannel.push(`${i + 1}. ${m.name} (${m.id})${m.isTL ? ' [TL]' : ''}${info.isSwapped ? ' [Swapped]' : ''}`);
-          });
-        });
-
-        const teamCardsHtml = orderedDisplayTeams.map(tn => {
-          const tMatches = matchedRowsAll.filter(r => normalizeTeamNameAlias(r.team) === tn);
-          if (tMatches.length === 0) return '';
-          copyLinesTeam.push(`\n• ${tn} (${tMatches.length}):`);
-          tMatches.forEach((m, i) => {
-            const info = rowShiftCache.get(String(m.id)) || getRowShiftOnActiveDateV109(m);
-            copyLinesTeam.push(`  ${i + 1}. ${m.name} (${m.id})${m.isTL ? ' [TL]' : ''}${info.isSwapped ? ' [Swapped]' : ''}`);
-          });
-          return `
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase text-white ${getTeamBannerHeaderColor(tn)}">${tn}</span>
-                <span class="text-[11px] font-black text-slate-700">${tMatches.length} ${tMatches.length === 1 ? 'Person' : 'People'}</span>
-              </div>
-              <div class="flex flex-wrap gap-1.5">
-                ${tMatches.map(m => {
-                  const info = rowShiftCache.get(String(m.id)) || getRowShiftOnActiveDateV109(m);
-                  return `
-                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border ${m.isTL ? 'border-amber-300' : 'border-slate-200'} text-[11px] font-bold text-slate-800 shadow-2xs">
-                      <span class="font-mono text-[10px] text-slate-400">${m.id}</span>
-                      <span>${m.name}</span>
-                      ${m.isTL ? '<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black">TL</span>' : ''}
-                      ${info.isSwapped ? '<span class="px-1 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black">Swap</span>' : ''}
-                    </span>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          `;
-        }).filter(Boolean).join('');
-
-        window._lastRosterShiftCopyTextV109 = copyLinesTeam.join('\n');
-        window._lastRosterShiftCopyChannelTextV112 = copyLinesChannel.join('\n');
-        const visMeta = getShiftPillVisualV109(activeShiftFilter, true);
-
-        dutySpotlightHtml = `
-          <div class="card-dynamic p-4 border-2 border-blue-200 bg-white space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="px-3 py-1 rounded-xl text-xs font-black inline-flex items-center gap-1.5 ${visMeta.cls}">
-                  <i class="fa-solid ${visMeta.icon}"></i> ${activeShiftFilter} Duty
-                </span>
-                <span class="text-xs font-black text-slate-900">
-                  ${activeTeamFilter !== 'ALL' ? activeTeamFilter : effChMeta.fullTitle} • ${cleanDisplayDate(activeDateStr)} (${activeDayLabel}${isPickedDateToday ? ' — Today' : ''})
-                </span>
-                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">
-                  ${matchedRowsAll.length} ${includeTLV109 ? 'Members' : 'Agents'} Found
-                </span>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                ${matchedRowsAll.length > 0 ? `
-                <button type="button" onclick="window.copyFilteredRosterShiftListV109('CHANNEL_ONLY')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer shadow-2xs" title="Copy with Channel & Shift header only (no team names)">
-                  <i class="fa-regular fa-copy"></i> Copy List (No Team)
-                </button>
-                <button type="button" onclick="window.copyFilteredRosterShiftListV109('TEAM_WISE')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer" title="Copy grouped by Team name">
-                  <i class="fa-solid fa-users"></i> Team-Wise
-                </button>
-                ` : ''}
-                <button type="button" onclick="window.setRosterFilterShiftV109('ALL')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer">
-                  <i class="fa-solid fa-table"></i> Full 7-Day View
-                </button>
-              </div>
-            </div>
-            ${matchedRowsAll.length === 0 ? `
-              <p class="text-xs font-bold text-slate-400 text-center py-3">No members found for <strong>${activeShiftFilter}</strong> on ${cleanDisplayDate(activeDateStr)} (${activeDayLabel}) in this filter.</p>
-            ` : `
-              <div class="grid grid-cols-1 ${orderedDisplayTeams.length > 1 ? 'lg:grid-cols-2' : ''} gap-3">
-                ${teamCardsHtml}
-              </div>
-            `}
-          </div>
-        `;
-      } else {
-        window._lastRosterShiftCopyTextV109 = '';
-        window._lastRosterShiftCopyChannelTextV112 = '';
-      }
 
       const hasAnyCustomRosterFilter = (
         (!isAgentRole && window.rosterViewChannelV109 !== 'AUTO') ||
@@ -7544,7 +7434,6 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         !isPickedDateToday
       );
 
-      // Summary channel style (WhatsApp single/multi uses WA shift table; Facebook/All uses standard table)
       const isSummaryWhatsAppStyle = (activeTeamFilter !== 'ALL')
         ? (getChannelForTeam(activeTeamFilter) === 'WHATSAPP')
         : (effRosterCh === 'WHATSAPP');
@@ -7559,7 +7448,6 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 <h2 class="text-lg font-black text-slate-900">
                   <i class="fa-solid fa-calendar-week ${chMeta.colorClass} mr-2"></i>${activeTeamFilter !== 'ALL' ? activeTeamFilter : chMeta.name} — Duty Roster (${monthTitle})
                 </h2>
-                ${(activeTeamFilter === 'ALL' && hasMyTeamInChannel) ? `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[10px] font-black uppercase">${myOwnTeamRaw} #1</span>` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 ${(isEditable && !isCurrentChannelReadOnlyForUser(u)) ? `
@@ -7587,129 +7475,78 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             `;
           })()}
 
-          <!-- V112 Clean Organized Control Panel (Scope + Day/Shift Filter + 1-Click Office Shift Copy) -->
-          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs space-y-2.5">
-            <!-- Row 1: Channel & Team Scope (Option 2: All Teams Default, Own Team Pinned #1) -->
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-              <div class="flex flex-wrap items-center gap-2">
-                ${!isAgentRole ? `
-                <div class="inline-flex items-center gap-0.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                  <button type="button" onclick="window.setRosterViewChannelV109('ALL_CHANNELS')" class="px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${effRosterCh === 'ALL_CHANNELS' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                    <i class="fa-solid fa-layer-group text-[10px]"></i> All
-                  </button>
-                  <button type="button" onclick="window.setRosterViewChannelV109('FACEBOOK')" class="px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${effRosterCh === 'FACEBOOK' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                    <i class="fa-brands fa-facebook-f text-[10px]"></i> Facebook
-                  </button>
-                  <button type="button" onclick="window.setRosterViewChannelV109('WHATSAPP')" class="px-2.5 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${effRosterCh === 'WHATSAPP' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                    <i class="fa-brands fa-whatsapp text-xs"></i> WhatsApp
-                  </button>
-                </div>
-                ` : ''}
+          <!-- V114 Unified Single-Row Filter & 1-Click Copy Bar (Filter First -> Copy Exact Filtered Attendance!) -->
+          <div class="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+            <!-- Left: Clean Unified Filters (Channel + Team + Date + Shift + TL) -->
+            <div class="flex flex-wrap items-center gap-2">
+              ${!isAgentRole ? `
+              <div class="inline-flex items-center gap-0.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button type="button" onclick="window.setRosterViewChannelV109('ALL_CHANNELS')" class="px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${effRosterCh === 'ALL_CHANNELS' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">All</button>
+                <button type="button" onclick="window.setRosterViewChannelV109('FACEBOOK')" class="px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${effRosterCh === 'FACEBOOK' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">Facebook</button>
+                <button type="button" onclick="window.setRosterViewChannelV109('WHATSAPP')" class="px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${effRosterCh === 'WHATSAPP' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">WhatsApp</button>
+              </div>
+              ` : ''}
 
-                <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                  <button type="button" onclick="window.setRosterViewTeamV109('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all ${activeTeamFilter === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                    All Teams (${effChTeams.length})
-                  </button>
-                  ${effChTeams.map(tn => {
-                    const isMine = myOwnTeamRaw && tn === myOwnTeamRaw;
-                    const isAct = activeTeamFilter === tn;
-                    return `
-                      <button type="button" onclick="window.setRosterViewTeamV109('${tn}')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all ${isAct ? getTeamBannerHeaderColor(tn) + ' text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                        ${isMine ? `<i class="fa-solid fa-star text-[9px] ${isAct ? 'text-amber-200' : 'text-amber-500'}"></i>` : ''}
-                        <span>${tn}</span>
-                      </button>
-                    `;
-                  }).join('')}
-                </div>
+              <div class="h-8 inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 rounded-xl">
+                <i class="fa-solid fa-users text-slate-400 text-[11px]"></i>
+                <select onchange="window.setRosterViewTeamV109(this.value)" class="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none cursor-pointer" title="Filter by Team (All Teams shows your team #1)">
+                  <option value="ALL" ${activeTeamFilter === 'ALL' ? 'selected' : ''}>All Teams (${effChTeams.length})</option>
+                  ${effChTeams.map(tn => `<option value="${tn}" ${activeTeamFilter === tn ? 'selected' : ''}>${(myOwnTeamRaw && tn === myOwnTeamRaw) ? '★ ' : ''}${tn}</option>`).join('')}
+                </select>
               </div>
 
-              <div class="flex items-center gap-2">
-                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-700 cursor-pointer select-none">
-                  <input type="checkbox" ${includeTLV109 ? 'checked' : ''} onchange="window.toggleRosterFilterIncludeTLV109(this.checked)" class="rounded accent-blue-600 cursor-pointer">
-                  <span>Include TL</span>
-                </label>
-                ${hasAnyCustomRosterFilter ? `
-                  <button type="button" onclick="window.resetRosterFiltersV109()" class="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer" title="Reset filters to All Teams & Today">
-                    <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset
-                  </button>
-                ` : ''}
+              <div class="h-8 inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-2.5 rounded-xl">
+                <i class="fa-regular fa-calendar text-blue-600 text-xs"></i>
+                <input type="date" value="${activeDateInputVal}" onchange="window.setRosterFilterDateInputV109(this.value)" class="bg-transparent text-xs font-black text-blue-950 focus:outline-none cursor-pointer" title="Pick date — Copy will use this exact date & day's roster">
+                <span class="text-[10px] font-black text-blue-700">${activeDayLabel.slice(0, 3)}</span>
               </div>
+              ${!isPickedDateToday ? `
+                <button type="button" onclick="window.setRosterFilterTodayV109()" class="h-8 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black cursor-pointer">Today</button>
+              ` : ''}
+
+              <div class="h-8 inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 px-2.5 rounded-xl">
+                <i class="fa-regular fa-clock text-indigo-600 text-xs"></i>
+                <select onchange="window.setRosterFilterShiftV109(this.value)" class="bg-transparent text-xs font-black text-indigo-950 focus:outline-none cursor-pointer" title="Filter by Shift — Table & Copy both follow this shift">
+                  <option value="ALL" ${activeShiftFilter === 'ALL' ? 'selected' : ''}>All Shifts (${shiftPoolRows.length})</option>
+                  <optgroup label="Combined Shifts (${activeDayLabel.slice(0, 3)})">
+                    <option value="GROUP_MORNING" ${activeShiftFilter === 'GROUP_MORNING' ? 'selected' : ''}>${morningOptionLabel} (${morningGroupCount})</option>
+                    <option value="GROUP_EVENING" ${activeShiftFilter === 'GROUP_EVENING' ? 'selected' : ''}>Evening — 3:00 PM (${eveningGroupCount})</option>
+                    <option value="GROUP_NIGHT" ${activeShiftFilter === 'GROUP_NIGHT' ? 'selected' : ''}>Night — 11:00 PM (${nightGroupCount})</option>
+                  </optgroup>
+                  <optgroup label="Exact Time (${activeDayLabel.slice(0, 3)})">
+                    ${visibleIndividualShifts.map(sh => `<option value="${sh}" ${activeShiftFilter === sh ? 'selected' : ''}>${sh} (${shiftCountsMap[sh] || 0})</option>`).join('')}
+                  </optgroup>
+                </select>
+              </div>
+
+              <label class="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-700 cursor-pointer select-none">
+                <input type="checkbox" ${includeTLV109 ? 'checked' : ''} onchange="window.toggleRosterFilterIncludeTLV109(this.checked)" class="rounded accent-blue-600 cursor-pointer">
+                <span>TL</span>
+              </label>
+
+              ${hasAnyCustomRosterFilter ? `
+                <button type="button" onclick="window.resetRosterFiltersV109()" class="h-8 w-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center justify-center text-xs cursor-pointer" title="Reset filters to Today & All Shifts">
+                  <i class="fa-solid fa-rotate-left"></i>
+                </button>
+              ` : ''}
             </div>
 
-            <!-- Row 2: Date/Day Picker + Live Shift Counter Pills -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <div class="h-8 inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-2.5 rounded-xl">
-                  <i class="fa-regular fa-calendar text-blue-600 text-xs"></i>
-                  <input type="date" value="${activeDateInputVal}" onchange="window.setRosterFilterDateInputV109(this.value)" class="bg-transparent text-xs font-black text-blue-950 focus:outline-none cursor-pointer" title="Select any date to view exact shifts (including swaps)">
-                </div>
-                <button type="button" onclick="window.setRosterFilterTodayV109()" class="h-8 px-2.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1 cursor-pointer border transition-all ${isPickedDateToday ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700'}">
-                  Today
-                </button>
-                <div class="inline-flex flex-wrap items-center gap-0.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                  ${days.map((dk, di) => `
-                    <button type="button" onclick="window.setRosterFilterWeekdayV109('${dk}')" class="px-2 py-0.5 rounded-lg text-[11px] font-black cursor-pointer transition-all ${dk === activeDayKey ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                      ${dayLabels[di].slice(0, 3)}
-                    </button>
-                  `).join('')}
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button type="button" onclick="window.setRosterFilterShiftV109('ALL')" class="h-8 px-2.5 rounded-xl text-[11px] font-black border inline-flex items-center gap-1 cursor-pointer transition-all ${!isShiftFilterActive ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
-                  <span>All</span>
-                  <span class="px-1.5 py-0.5 rounded-md text-[10px] ${!isShiftFilterActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}">${shiftPoolRows.length}</span>
-                </button>
-                ${visibleShiftPills.map(sh => {
-                  const cnt = shiftCountsMap[sh] || 0;
-                  const isSel = activeShiftFilter === sh;
-                  const vis = getShiftPillVisualV109(sh, isSel);
-                  return `
-                    <button type="button" onclick="window.setRosterFilterShiftV109('${sh}')" class="h-8 px-2.5 rounded-xl text-[11px] font-black border inline-flex items-center gap-1 cursor-pointer transition-all ${vis.cls}">
-                      <i class="fa-solid ${vis.icon} text-[10px]"></i>
-                      <span>${sh}</span>
-                      <span class="px-1.5 py-0.5 rounded-md text-[10px] ${isSel ? 'bg-white/25 text-white' : 'bg-white/80 text-slate-800'}">${cnt}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-
-            <!-- Row 3: 1-Click Office Shift-Wise Copy Bar (Channel-Wise, No Team Names) -->
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-black uppercase text-slate-500 mr-0.5 inline-flex items-center gap-1">
-                  <i class="fa-regular fa-copy text-emerald-600"></i> ${effChMeta.name} Shift Copy:
-                </span>
-                <button type="button" onclick="window.copyOfficeShiftReportV112('MORNING', '${effChMeta.name} ${morningBtnLabel}')" class="h-7 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all" title="Copy ${effChMeta.fullTitle} Morning Shift (${morningBtnLabel}) — No team names">
-                  <i class="fa-solid fa-sun text-[10px]"></i> ${morningBtnLabel} <span class="px-1.5 rounded bg-amber-100 text-amber-900 text-[10px]">${officeMorningPayload.count}</span>
-                </button>
-                <button type="button" onclick="window.copyOfficeShiftReportV112('EVENING', '${effChMeta.name} Evening (3:00 PM)')" class="h-7 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all" title="Copy ${effChMeta.fullTitle} Evening Shift (3:00 PM) — No team names">
-                  <i class="fa-solid fa-cloud-sun text-[10px]"></i> Evening (3 PM) <span class="px-1.5 rounded bg-blue-100 text-blue-900 text-[10px]">${officeEveningPayload.count}</span>
-                </button>
-                <button type="button" onclick="window.copyOfficeShiftReportV112('NIGHT', '${effChMeta.name} Night Shift')" class="h-7 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all" title="Copy ${effChMeta.fullTitle} Night Shift — No team names">
-                  <i class="fa-solid fa-moon text-[10px]"></i> Night${effRosterCh === 'ALL_CHANNELS' ? ' (All Ch)' : ''} <span class="px-1.5 rounded bg-indigo-100 text-indigo-900 text-[10px]">${officeNightPayload.count}</span>
-                </button>
-                ${(!isAgentRole && effRosterCh !== 'ALL_CHANNELS') ? `
-                <button type="button" onclick="window.copyOfficeShiftReportV112('NIGHT_ALL', 'All Channels Night Shift')" class="h-7 px-2.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all" title="Copy Night Shift for BOTH Facebook & WhatsApp together — No team names">
-                  <i class="fa-solid fa-layer-group text-[10px]"></i> Night (All Ch) <span class="px-1.5 rounded bg-purple-100 text-purple-900 text-[10px]">${officeNightAllPayload.count}</span>
-                </button>
-                ` : ''}
-                <button type="button" onclick="window.copyOfficeShiftReportV112('FULL_DAY', '${effChMeta.name} Full Day Shifts')" class="h-7 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition-all" title="Copy Morning + Evening + Night together for ${effChMeta.fullTitle}">
-                  <i class="fa-solid fa-file-lines text-[10px]"></i> Full Day
-                </button>
-              </div>
-
-              <button type="button" onclick="window.toggleRosterOfficeShiftPreviewV112()" class="h-7 px-2.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1 cursor-pointer border transition-all ${window.rosterShowOfficeShiftPreviewV112 ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}">
-                <i class="fa-regular fa-eye text-[10px]"></i> ${window.rosterShowOfficeShiftPreviewV112 ? 'Hide Shift Preview' : 'Preview Shifts'}
+            <!-- Right: Direct 1-Click Copy of Whatever is Filtered Above + Optional Preview/Absent Toggle -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="window.copyAttendanceReportNowV113('${currentReportV114.copyShortLabel} Copied!')" class="h-8 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-all" title="Copy exact WhatsApp Attendance Report for: ${currentReportV114.scopeDesc}">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
+                <span>${currentReportV114.copyShortLabel}</span>
+              </button>
+              <button type="button" onclick="window.toggleRosterAttendanceCopyV113()" class="h-8 px-2.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 border cursor-pointer transition-all ${window.rosterShowAttendanceCopyV113 ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}" title="Preview text or mark Present/Absent before copying">
+                <i class="fa-regular fa-eye text-[10px]"></i>
+                <span>${window.rosterShowAttendanceCopyV113 ? 'Hide' : 'Preview / Absent'}</span>
               </button>
             </div>
           </div>
 
-          ${officePreviewHtml}
-          ${dutySpotlightHtml}
+          ${attendancePreviewDrawerHtml}
 
-          <!-- Active Team Roster Card(s) — Option 2: All Teams Open, Logged-In User's Own Team Always #1 -->
+          <!-- Active Team Roster Card(s) — Option 2: All Teams Open, Own Team Always #1 -->
           <div class="grid grid-cols-1 gap-4">
             ${orderedDisplayTeams.map(tn => {
               const isWa = getChannelForTeam(tn) === 'WHATSAPP';
@@ -7719,7 +7556,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             }).join('')}
           </div>
 
-          <!-- Single Clean Roster Summary Table (Zero Duplicate Summary Tables!) -->
+          <!-- Single Clean Roster Summary Table -->
           ${!isShiftFilterActive ? `
           <div class="card-dynamic overflow-hidden border border-slate-200">
             <div class="bg-slate-900 text-white px-4 py-2.5 font-black text-xs uppercase tracking-wider flex items-center justify-between gap-2">
@@ -7789,7 +7626,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           </div>
           ` : ''}
 
-          <!-- Collapsible Secondary Panels (Keeps Duty Roster Clean & Zero-Clutter!) -->
+          <!-- Collapsible Secondary Panels -->
           ${(!isShiftFilterActive && unassignedAgentsList.length > 0 && canViewAll(u)) ? `
           <div class="card-dynamic overflow-hidden border border-purple-200">
             <button type="button" onclick="window.toggleRosterFloatingPoolV111()" class="w-full bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 flex items-center justify-between gap-2 cursor-pointer text-left">
