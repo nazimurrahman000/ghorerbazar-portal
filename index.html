@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v121)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v122)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -340,6 +340,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      discarding automatically re-locks to clean View Mode, and clicking "Exit Edit" with unsaved
      edits prompts a confirmation modal. Preserves V59 Manage Shifts hook, V114-V116 filter/copy
      toolbar, zero extra timers, zero slowness, and 100% compatibility with appscript-v33.js.
+   - MASTER SETTINGS SHIFT ADD / REMOVE CONFIRMATION GUARD (V122):
+     Wrapped handleRemoveShiftOptionV59 and handleAddShiftOptionV59 inside Master Portal Settings
+     (Super Admin 10122 exclusive) with openConfirmWarningModal() so clicking '×' on any shift time
+     (7:00 AM, 9:00 AM, 10:00 AM, 3:00 PM, etc.) or adding a new shift never mutates cloud config
+     without explicit confirmation. Zero changes to sync, timers, other tabs, or appscript-v33.js.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -30738,35 +30743,55 @@ function renderChatHubView() {
         showPortalToast('Team Removed', `"${teamName}" removed from ${chKey} Channel.`, 'warning');
       };
 
-      window.handleAddShiftOptionV59 = async function(e) {
+      window.handleAddShiftOptionV59 = function(e) {
         e.preventDefault();
         if (!isSuperAdmin(currentUser)) return;
         const val = (document.getElementById('ms_new_shift_val')?.value || '').trim();
         if (!val) return;
-        const mc = window.getPortalMasterConfigV59();
-        if (mc.shifts.includes(val)) {
+        const mcCheck = window.getPortalMasterConfigV59();
+        if (mcCheck.shifts.includes(val)) {
           showPortalToast('Shift Exists', `"${val}" is already in the shift list.`, 'warning');
           return;
         }
-        const doIdx = mc.shifts.indexOf('DO');
-        if (doIdx !== -1) mc.shifts.splice(doIdx, 0, val);
-        else mc.shifts.push(val);
-        const logMeta = recordActivityLog('Added Duty Shift Option', `Added custom roster shift time: ${val}`);
-        await window.savePortalMasterConfigV59(mc, logMeta);
-        renderAppLayout();
-        openModal('masterPortalSettingsModal');
-        showPortalToast('Shift Time Added!', `"${val}" is now available in Duty Roster dropdowns.`, 'success');
+        openConfirmWarningModal(
+          `Add New Shift Time ("${val}")?`,
+          `Are you sure you want to add <strong>${val}</strong> to the active Duty Roster shift options across all teams?`,
+          'Add Shift Confirmation',
+          async () => {
+            const mc = window.getPortalMasterConfigV59();
+            if (mc.shifts.includes(val)) return;
+            const doIdx = mc.shifts.indexOf('DO');
+            if (doIdx !== -1) mc.shifts.splice(doIdx, 0, val);
+            else mc.shifts.push(val);
+            const logMeta = recordActivityLog('Added Duty Shift Option', `Added custom roster shift time: ${val}`);
+            await window.savePortalMasterConfigV59(mc, logMeta);
+            renderAppLayout();
+            openModal('masterPortalSettingsModal');
+            showPortalToast('Shift Time Added!', `"${val}" is now available in Duty Roster dropdowns.`, 'success');
+          },
+          'Yes, Add Shift',
+          true
+        );
       };
 
-      window.handleRemoveShiftOptionV59 = async function(shiftVal) {
+      window.handleRemoveShiftOptionV59 = function(shiftVal) {
         if (!isSuperAdmin(currentUser) || shiftVal === 'DO' || shiftVal === 'Night') return;
-        const mc = window.getPortalMasterConfigV59();
-        mc.shifts = mc.shifts.filter(s => s !== shiftVal);
-        const logMeta = recordActivityLog('Removed Duty Shift Option', `Removed roster shift time: ${shiftVal}`);
-        await window.savePortalMasterConfigV59(mc, logMeta);
-        renderAppLayout();
-        openModal('masterPortalSettingsModal');
-        showPortalToast('Shift Removed', `"${shiftVal}" removed from Duty Roster options.`, 'warning');
+        openConfirmWarningModal(
+          `Remove Shift Time ("${shiftVal}")?`,
+          `Are you sure you want to remove <strong>${shiftVal}</strong> from the Duty Roster shift dropdown options?<br><br>⚠️ Existing roster rows already assigned to this shift will remain untouched until edited, but <strong>${shiftVal}</strong> will no longer appear in the dropdown list.`,
+          'Remove Shift Confirmation',
+          async () => {
+            const mc = window.getPortalMasterConfigV59();
+            mc.shifts = mc.shifts.filter(s => s !== shiftVal);
+            const logMeta = recordActivityLog('Removed Duty Shift Option', `Removed roster shift time: ${shiftVal}`);
+            await window.savePortalMasterConfigV59(mc, logMeta);
+            renderAppLayout();
+            openModal('masterPortalSettingsModal');
+            showPortalToast('Shift Removed', `"${shiftVal}" removed from Duty Roster options.`, 'warning');
+          },
+          'Yes, Remove Shift',
+          false
+        );
       };
 
       // Inject Master Settings Modal into DOM + Super Admin Exclusive Buttons!
