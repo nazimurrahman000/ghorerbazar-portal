@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v107)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v108)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -237,6 +237,12 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (4) handleLogin blocks early login before 01/MM/YYYY 10:00 AM for future-scheduled accounts so
      current-month Attendance/Sales logs can never be polluted. (5) Manual Attendance modal reads
      getUsersForMonth(selectedMonthKey, true). Zero Apps Script changes required (pairs with v32).
+   - DUTY ROSTER FULL-WIDTH NON-SQUEEZE LAYOUT FIX (V108):
+     Switched Facebook & WhatsApp Duty Roster team cards from cramped 2-column side-by-side grid
+     to clean full-width single-column layout, widened shift dropdown cells (min-w-[96px] / select
+     min-w-[88px]) and agent name inputs (min-w-[185px]) so every shift time (7:00 AM, 9:00 AM,
+     10:00 AM, 3:00 PM, Night, DO) and full agent name displays 100% cleanly without clipping or
+     squeezing. Zero changes to any logic, sync, formula, timer, other tab, or Apps Script.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -6739,11 +6745,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const val = row[dKey] || '3:00 PM';
         const cellClass = val === 'DO' ? 'roster-do' : (val === 'Night' ? 'roster-night' : 'text-slate-700 font-semibold');
         if (!canEditRow) {
-          return `<td class="px-1.5 py-2 border border-slate-200 text-center text-[11px] whitespace-nowrap ${cellClass}">${val}</td>`;
+          return `<td class="px-2.5 py-2 border border-slate-200 text-center text-xs whitespace-nowrap min-w-[92px] ${cellClass}">${val}</td>`;
         }
         return `
-          <td class="p-1 border border-slate-200 text-center ${cellClass}">
-            <select onchange="handleRosterShiftChange('${row.id}', '${dKey}', this.value)" class="w-full bg-transparent text-center text-[11px] font-bold focus:outline-none cursor-pointer">
+          <td class="px-1.5 py-1.5 border border-slate-200 text-center whitespace-nowrap min-w-[98px] ${cellClass}">
+            <select onchange="handleRosterShiftChange('${row.id}', '${dKey}', this.value)" class="w-full min-w-[88px] px-1 py-0.5 bg-transparent text-center text-xs font-bold focus:outline-none cursor-pointer">
               ${(window.getActiveShiftOptionsV59 ? window.getActiveShiftOptionsV59() : SHIFT_OPTIONS).map(opt => `<option value="${opt}" ${opt === val ? 'selected' : ''}>${opt}</option>`).join('')}
             </select>
           </td>
@@ -6800,51 +6806,55 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const teamSumAgents = computeRosterSummary(teamRows, true);
 
         return `
-          <div>
-            <div class="card-dynamic overflow-hidden overflow-x-auto">
+          <div class="space-y-3">
+            <div class="card-dynamic overflow-hidden">
               <div class="${headerBgClass} text-white px-4 py-2.5 font-black text-xs text-center uppercase tracking-wider flex items-center justify-between">
                 <span>${bannerTitle}</span>
-                <span class="px-2 py-0.5 rounded bg-white/20 text-[10px]">${teamRows.length} Members</span>
+                <span class="px-2.5 py-0.5 rounded bg-white/20 text-[10px]">${teamRows.length} Members</span>
               </div>
-              <table class="w-full text-[11px] border-collapse">
-                <thead class="bg-slate-50 font-extrabold text-slate-600">
-                  <tr>
-                    <th class="px-1.5 py-2 border border-slate-200">Sl.</th>
-                    <th class="px-1.5 py-2 border border-slate-200">ID</th>
-                    <th class="px-2 py-2 border border-slate-200 text-left">Name</th>
-                    ${dayLabels.map(dl => `<th class="px-1.5 py-2 border border-slate-200">${dl}</th>`).join('')}
-                    ${canEditThisTeam ? `<th class="px-1.5 py-2 border border-slate-200">Release / Action</th>` : ''}
-                  </tr>
-                </thead>
-                <tbody>
-                  ${teamRows.map((r, idx) => `
-                    <tr class="${r.isTL ? 'bg-amber-50/80 font-extrabold' : 'hover:bg-slate-50/60'}">
-                      <td class="px-1.5 py-2 border border-slate-200 text-center font-bold text-slate-400">${idx + 1}</td>
-                      <td class="px-1.5 py-2 border border-slate-200 text-center font-mono font-bold">${r.id}</td>
-                      <td class="px-2 py-2 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
-                        ${canEditThisTeam
-                          ? `<input type="text" value="${r.name}" onchange="handleRosterFieldEdit('${r.id}', 'name', this.value)" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-600 focus:outline-none text-[11px] font-bold w-32">`
-                          : r.name}
-                        ${r.isTL ? '<span class="text-[10px] text-emerald-700 font-black ml-1">(TL)</span>' : ''}
-                      </td>
-                      ${days.map(d => renderShiftCell(r, d, canEditThisTeam)).join('')}
-                      ${canEditThisTeam ? `
-                      <td class="p-1 border border-slate-200 text-center whitespace-nowrap">
-                        ${!r.isTL ? `
-                          <button type="button" onclick="handleReleaseAgentToFloatingPool('${r.id}')" title="Release from ${teamName} to Unassigned/Floating Pool so another TL can claim" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[10px] font-extrabold transition-colors cursor-pointer">
-                            <i class="fa-solid fa-user-minus mr-0.5"></i> Release
-                          </button>
-                        ` : `<span class="text-[9px] font-bold text-slate-400">Team Leader</span>`}
-                      </td>` : ''}
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs border-collapse">
+                  <thead class="bg-slate-50 font-extrabold text-slate-600">
+                    <tr>
+                      <th class="px-2 py-2.5 border border-slate-200 whitespace-nowrap w-10">Sl.</th>
+                      <th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap w-20">ID</th>
+                      <th class="px-3 py-2.5 border border-slate-200 text-left whitespace-nowrap min-w-[205px]">Name</th>
+                      ${dayLabels.map(dl => `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap min-w-[98px]">${dl}</th>`).join('')}
+                      ${canEditThisTeam ? `<th class="px-2.5 py-2.5 border border-slate-200 whitespace-nowrap">Release / Action</th>` : ''}
                     </tr>
-                  `).join('')}
-                  <tr class="bg-slate-900 text-white font-black text-[11px]">
-                    <td colspan="3" class="px-3 py-2 border border-slate-700 text-amber-300 uppercase">${teamName} Active Work Force</td>
-                    ${days.map(d => `<td class="px-1.5 py-2 border border-slate-700 text-center text-emerald-300">${teamSumAll.morning[d] + teamSumAll.nineAm[d] + teamSumAll.general[d] + teamSumAll.evening[d] + teamSumAll.night[d]}</td>`).join('')}
-                    ${canEditThisTeam ? `<td class="border border-slate-700"></td>` : ''}
-                  </tr>
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    ${teamRows.map((r, idx) => `
+                      <tr class="${r.isTL ? 'bg-amber-50/80 font-extrabold' : 'hover:bg-slate-50/60'}">
+                        <td class="px-2 py-2 border border-slate-200 text-center font-bold text-slate-400">${idx + 1}</td>
+                        <td class="px-2.5 py-2 border border-slate-200 text-center font-mono font-bold whitespace-nowrap">${r.id}</td>
+                        <td class="px-3 py-2 border border-slate-200 font-bold text-slate-900 whitespace-nowrap">
+                          <div class="flex items-center gap-1">
+                            ${canEditThisTeam
+                              ? `<input type="text" value="${r.name}" onchange="handleRosterFieldEdit('${r.id}', 'name', this.value)" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-600 focus:outline-none text-xs font-bold w-full min-w-[185px]">`
+                              : `<span>${r.name}</span>`}
+                            ${r.isTL ? '<span class="text-[10px] text-emerald-700 font-black shrink-0">(TL)</span>' : ''}
+                          </div>
+                        </td>
+                        ${days.map(d => renderShiftCell(r, d, canEditThisTeam)).join('')}
+                        ${canEditThisTeam ? `
+                        <td class="px-2 py-1.5 border border-slate-200 text-center whitespace-nowrap">
+                          ${!r.isTL ? `
+                            <button type="button" onclick="handleReleaseAgentToFloatingPool('${r.id}')" title="Release from ${teamName} to Unassigned/Floating Pool so another TL can claim" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[10px] font-extrabold transition-colors cursor-pointer">
+                              <i class="fa-solid fa-user-minus mr-0.5"></i> Release
+                            </button>
+                          ` : `<span class="text-[10px] font-bold text-slate-400">Team Leader</span>`}
+                        </td>` : ''}
+                      </tr>
+                    `).join('')}
+                    <tr class="bg-slate-900 text-white font-black text-xs">
+                      <td colspan="3" class="px-3 py-2.5 border border-slate-700 text-amber-300 uppercase">${teamName} Active Work Force</td>
+                      ${days.map(d => `<td class="px-2 py-2.5 border border-slate-700 text-center text-emerald-300">${teamSumAll.morning[d] + teamSumAll.nineAm[d] + teamSumAll.general[d] + teamSumAll.evening[d] + teamSumAll.night[d]}</td>`).join('')}
+                      ${canEditThisTeam ? `<td class="border border-slate-700"></td>` : ''}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
             ${getChannelForTeam(teamName) === 'FACEBOOK' ? renderTeamSummaryTable(`${teamName} — Roster Summary`, teamSumAgents, false) : ''}
           </div>
@@ -6901,13 +6911,13 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           })()}
 
           ${fbTeamsToRender.length > 0 ? `
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 gap-5">
               ${fbTeamsToRender.map(tn => renderRosterTeamBlock(tn, `🔵 ${tn} (Facebook)`, getTeamBannerHeaderColor(tn))).join('')}
             </div>
           ` : ''}
 
           ${waTeamsToRender.length > 0 ? `
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div class="grid grid-cols-1 gap-5">
               ${waTeamsToRender.map(tn => renderRosterTeamBlock(tn, `🟢 ${tn} (WhatsApp)`, getTeamBannerHeaderColor(tn))).join('')}
             </div>
           ` : ''}
@@ -6918,7 +6928,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
               <span class="font-black text-xs uppercase tracking-wider"><i class="fa-solid fa-user-astronaut mr-1.5"></i>Unassigned / Pending & Floating Agents Pool (${unassignedAgentsList.length} Available)</span>
               <span class="text-[10px] font-extrabold bg-white/20 px-2.5 py-0.5 rounded-full">Available for Team Assignment</span>
             </div>
-            <table class="w-full text-[11px] border-collapse">
+            <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse">
               <thead class="bg-slate-50 font-extrabold text-slate-600">
                 <tr>
                   <th class="px-2 py-2 border border-slate-200">ID</th>
@@ -6956,6 +6967,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 }).join('')}
               </tbody>
             </table>
+            </div>
           </div>
           ` : ''}
 
