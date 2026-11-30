@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v116)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v117)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -299,6 +299,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      clean, clutter-free Duty Roster with their own team pinned #1, YOU badge, Today highlight (only
      when viewing current month), and Summary table. Zero changes to sync, formulas, timers, other
      tabs, dark mode CSS, or Apps Script.
+   - SMART RESIGN LAST-WORKING-MONTH SELECTOR & ZEROED DRIVE PRODUCT CLEANUP (V117):
+     (1) handleToggleUserResignedStatus now displays a Last Working Month selector inside the Resign
+     confirmation modal (auto-defaulting to the current active portal month when clicking Resign from
+     a future month like Dec while still in Nov) so resigned agents stay 100% preserved in their last
+     working month and auto-exclude cleanly from the next month onwards across Portal & Google Sheets
+     (triggers background REBUILD_SHEETS for the next month and wipes any accidental all-zero
+     MONTHLY_PROD_<nextMonth> row). (2) handleSaveDriveProductTotal cleanly deletes the MONTHLY_PROD_
+     row via DELETE_SALES_RECORD when all product inputs are saved as 0. (3) Target Setup & IDs shows
+     a compact "Last: <Month>" tag beside the Resigned badge for instant verification.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -5564,7 +5573,23 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             return s;
           });
 
+          const totalEnteredProdKg = Object.keys(activeProds).reduce((acc, k) => acc + (Number(prodValuesObj[k]) || 0), 0);
           sales = sales.filter(s => !(String(s.userId) === String(targetAgent.id) && s.date === monthlyKeyDate));
+
+          if (totalEnteredProdKg <= 0) {
+            setStored('sales_records', sales); markLocalSalesMutatedNow();
+            const delLogMeta = recordActivityLog(
+              'Cleared Drive Product Entry',
+              `Cleared accidental 0-kg Drive Product record for ${targetAgent.name} (${targetAgent.id}) in ${selectedMonthKey}`
+            );
+            closeModal('driveProdModal');
+            renderAppLayout();
+            showPortalToast('Drive Product Cleared!', `Removed 0-kg Drive Product entry for ${targetAgent.name} (${selectedMonthKey}).`, 'warning');
+            enqueueVerifiedSalesSubmission({ userId: String(targetAgent.id), date: monthlyKeyDate, team: targetAgent.team }, delLogMeta, true);
+            postToSheet('DELETE_SALES_RECORD', { userId: String(targetAgent.id), date: monthlyKeyDate, team: targetAgent.team, ...delLogMeta }).catch(() => {});
+            return;
+          }
+
           const entry = {
             userId: String(targetAgent.id),
             userName: targetAgent.name,
@@ -11752,7 +11777,7 @@ function renderRankingAndComparison() {
                       </div>
                     </td>
                     <td class="p-3.5">${isResigned
-                      ? `<div class="inline-flex items-center gap-1"><span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-slate-900 text-amber-300"><i class="fa-solid fa-user-slash text-[9px]"></i>Resigned</span><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-700">ID Deactivated</span></div>`
+                      ? `<div class="inline-flex flex-wrap items-center gap-1"><span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-slate-900 text-amber-300"><i class="fa-solid fa-user-slash text-[9px]"></i>Resigned</span>${(() => { const rm = getResignedMonthKeyForUserV96(usr.id); const rmLbl = (AVAILABLE_MONTHS.find(m => m.key === rm) || { label: rm }).label; return rm ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-900" title="Preserved in ${rmLbl}, auto-excluded from next month onwards">Last: ${rmLbl}</span>` : ''; })()}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-700">ID Deactivated</span></div>`
                       : (isDeactivated ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700"><i class="fa-solid fa-ban text-[9px]"></i>Deactivated</span>` : renderOnlineStatusBadge(usr.id))}</td>
                     <td class="p-3.5 uppercase"><span class="px-2 py-0.5 rounded text-[10px] font-black ${roleBadge}">${usr.role}</span></td>
                     <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-[10px] font-black ${getTeamBadgeClasses(usr.team)}">${usr.team}</span></td>
@@ -20888,16 +20913,33 @@ function renderChatHubView() {
 
         const currentlyResigned = window.isUserAccountResigned(targetUser);
         const nextResignedState = !currentlyResigned;
+        const activePortalMk = getEffectivePortalActiveMonthKeyStrV95();
+        const isViewingFutureMonth = compareMonthKeysV96(selectedMonthKey, activePortalMk) > 0;
+        // V117: If resigning from a future month panel (e.g. Dec while today is still Nov),
+        // default Last Working Month to the current active month (Nov) so they disappear from Dec immediately!
+        const defaultLastWorkingMk = isViewingFutureMonth ? activePortalMk : selectedMonthKey;
+        const prevMkOpt = getPreviousMonthKeyV96(defaultLastWorkingMk);
+        const candidateResignMonths = Array.from(new Set([defaultLastWorkingMk, selectedMonthKey, activePortalMk, prevMkOpt]))
+          .filter(mk => mk && parseMonthKeyNumV96(mk) >= 202610)
+          .sort((a, b) => compareMonthKeysV96(a, b));
+        const resignMonthSelectHtml = candidateResignMonths.map(mk => {
+          const mObj = AVAILABLE_MONTHS.find(m => m.key === mk);
+          const lbl = mObj ? mObj.label : mk;
+          return `<option value="${mk}" ${mk === defaultLastWorkingMk ? 'selected' : ''}>${lbl}${mk === activePortalMk ? ' (Current Month)' : ''}</option>`;
+        }).join('');
 
         openConfirmWarningModal(
           nextResignedState
             ? `Mark ${targetUser.name} (${targetUser.id}) as Resigned & Auto-Deactivate ID?`
             : `Undo Resignation & Re-Activate ${targetUser.name} (${targetUser.id})?`,
           nextResignedState
-            ? `Are you sure you want to mark <strong>${targetUser.name} (${targetUser.id} • ${targetUser.team})</strong> as <strong>🚪 RESIGNED</strong>?<br><br>• <strong>Auto-Deactivate ID:</strong> Their login ID will be automatically deactivated right now (no need to click Deactivate separately).<br>• <strong>Hidden from Missing Tab:</strong> Their name will not show in Missing Sales Reports.<br>• <strong>Target & Sales Preserved:</strong> Their full monthly target and all previous sales/product records will remain 100% intact in the team & Excel/CSV downloads.`
+            ? `Are you sure you want to mark <strong>${targetUser.name} (${targetUser.id} • ${targetUser.team})</strong> as <strong>🚪 RESIGNED</strong>?<div class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200"><label class="block text-[10px] font-black uppercase text-amber-900 mb-1">Last Working Month (Target & Sales Preserved Here):</label><select id="resignLastWorkingMonthSelectV117" class="w-full px-3 py-2 rounded-lg bg-white border border-amber-300 text-xs font-black text-slate-900 cursor-pointer">${resignMonthSelectHtml}</select><span class="block text-[10px] font-bold text-amber-800 mt-1">✅ Kept 100% intact in selected Last Working Month • 🚫 Auto-removed from the next month onwards!</span></div><br>• <strong>Auto-Deactivate ID:</strong> Login ID will be deactivated immediately.<br>• <strong>Hidden from Missing Tab:</strong> Will not appear in Missing Sales Reports.<br>• <strong>Past Month Safe:</strong> Full target, sales, Drive Product & team totals remain 100% intact.`
             : `Are you sure you want to remove the <strong>Resigned</strong> status for <strong>${targetUser.name} (${targetUser.id})</strong> and <strong>Re-Activate</strong> their User ID?`,
           nextResignedState ? 'Resign & Auto-Deactivate' : 'Undo Resign & Activate',
           async () => {
+            const chosenResignMk = nextResignedState
+              ? (document.getElementById('resignLastWorkingMonthSelectV117')?.value || defaultLastWorkingMk)
+              : '';
             let storedUsers = getStored('users', DEFAULT_USERS);
             const idx = storedUsers.findIndex(u => String(u.id) === String(targetId));
             if (idx !== -1) {
@@ -20917,6 +20959,8 @@ function renderChatHubView() {
 
             const nowStamp = getTodayFormatted() + ' ' + getNowTimeStr();
             const uidStr = String(targetId).trim();
+            const prevSavedResignMk = getResignedMonthKeyForUserV96(uidStr);
+            const zeroProdDeletedDates = [];
 
             if (nextResignedState) {
               configs['RESIGNED_USERS'][uidStr] = {
@@ -20925,7 +20969,7 @@ function renderChatHubView() {
                 team: targetUser.team,
                 grade: targetUser.grade,
                 resignedDate: getTodayFormatted(),
-                resignedMonth: selectedMonthKey,
+                resignedMonth: chosenResignMk,
                 markedBy: currentUser.name,
                 at: nowStamp,
                 updatedTs: Date.now()
@@ -20936,6 +20980,28 @@ function renderChatHubView() {
                 reason: 'Resigned',
                 at: nowStamp
               };
+
+              // V117: Auto-clean any accidental 0-kg MONTHLY_PROD_<futureMk> rows strictly after chosenResignMk
+              const allSalesNow = getStored('sales_records', []);
+              const cleanedSales = allSalesNow.filter(sr => {
+                if (!sr || String(sr.userId).trim() !== uidStr) return true;
+                const dStr = String(sr.date || '').trim();
+                if (!dStr.startsWith('MONTHLY_PROD_')) return true;
+                const recMk = dStr.replace('MONTHLY_PROD_', '').trim();
+                if (compareMonthKeysV96(recMk, chosenResignMk) > 0) {
+                  const prodSum = (Number(sr.ajwa) || 0) + (Number(sr.pinkSalt) || 0) + (Number(sr.blackGarlic) || 0) +
+                                  (Number(sr.sunHoney) || 0) + (Number(sr.bsHoney) || 0) + (Number(sr.gawaGhee) || 0);
+                  if (prodSum <= 0) {
+                    zeroProdDeletedDates.push(dStr);
+                    return false;
+                  }
+                }
+                return true;
+              });
+              if (zeroProdDeletedDates.length > 0) {
+                setStored('sales_records', cleanedSales);
+                markLocalSalesMutatedNow();
+              }
             } else {
               delete configs['RESIGNED_USERS'][uidStr];
               delete configs['DEACTIVATED_USERS'][uidStr];
@@ -20944,16 +21010,17 @@ function renderChatHubView() {
             setStored('monthly_configs', configs);
             markLocalUserOrConfigMutatedNow();
 
+            const chosenLbl = (AVAILABLE_MONTHS.find(m => m.key === chosenResignMk) || { label: chosenResignMk }).label;
             const logMeta = recordActivityLog(
               nextResignedState ? 'Marked Agent Resigned & Deactivated' : 'Reverted Agent Resignation',
-              `${currentUser.name} marked ${targetUser.name} (${targetUser.id} • ${targetUser.team}) as ${nextResignedState ? 'RESIGNED (Auto-Deactivated ID)' : 'ACTIVE (Reverted Resignation)'}`
+              `${currentUser.name} marked ${targetUser.name} (${targetUser.id} • ${targetUser.team}) as ${nextResignedState ? `RESIGNED (Last Working Month: ${chosenLbl}, Auto-Deactivated ID)` : 'ACTIVE (Reverted Resignation)'}`
             );
 
             renderAppLayout();
             showPortalToast(
-              nextResignedState ? 'Agent Marked Resigned & Deactivated!' : 'Resignation Reverted & ID Activated!',
+              nextResignedState ? `Resigned (Last: ${chosenLbl})` : 'Resignation Reverted & ID Activated!',
               nextResignedState
-                ? `${targetUser.name} (${targetUser.id}) is now Resigned, auto-deactivated, and hidden from Missing Reports.`
+                ? `${targetUser.name} (${targetUser.id}) preserved in ${chosenLbl} & removed from ${getNextMonthKeyV96(chosenResignMk)} onwards.`
                 : `${targetUser.name} (${targetUser.id}) is now Active again.`,
               nextResignedState ? 'warning' : 'success'
             );
@@ -20968,6 +21035,19 @@ function renderChatHubView() {
               configJson: JSON.stringify(configs['RESIGNED_USERS']),
               ...logMeta
             }).catch(() => {});
+
+            for (const delDateKey of zeroProdDeletedDates) {
+              enqueueVerifiedSalesSubmission({ userId: uidStr, date: delDateKey, team: targetUser.team }, logMeta, true);
+              await postToSheet('DELETE_SALES_RECORD', { userId: uidStr, date: delDateKey, team: targetUser.team }).catch(() => {});
+            }
+
+            // V117: Rebuild next-month Master & Mirror Google Sheets (Sales + Product + Roster) cleanly in background
+            const nextMonthToRefresh = nextResignedState
+              ? getNextMonthKeyV96(chosenResignMk)
+              : (prevSavedResignMk ? getNextMonthKeyV96(prevSavedResignMk) : selectedMonthKey);
+            if (nextMonthToRefresh && parseMonthKeyNumV96(nextMonthToRefresh) >= 202610) {
+              postToSheet('REBUILD_SHEETS', { date: `01/${nextMonthToRefresh}`, monthKey: nextMonthToRefresh }).catch(() => {});
+            }
           },
           nextResignedState ? 'Yes, Mark Resigned & Deactivate' : 'Yes, Undo Resign & Activate',
           true
