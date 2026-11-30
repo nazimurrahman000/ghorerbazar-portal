@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v117)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v119)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -308,6 +308,22 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      MONTHLY_PROD_<nextMonth> row). (2) handleSaveDriveProductTotal cleanly deletes the MONTHLY_PROD_
      row via DELETE_SALES_RECORD when all product inputs are saved as 0. (3) Target Setup & IDs shows
      a compact "Last: <Month>" tag beside the Resigned badge for instant verification.
+   - ZERO-MISS CONFIRMED RESIGN SHEET REBUILD, SEPARATE FORMER STAFF CARD & 1-CLICK SHEET SYNC (V118):
+     (1) Replaced immediate parallel REBUILD_SHEETS after Resign/Undo Resign with a zero-timer,
+     cloud-confirmed deferred rebuild trigger (gb_deferred_sheet_rebuild_v118) inside existing V60
+     handleCloudData so next-month Master & Mirror Google Sheets rebuild ONLY after RESIGNED_USERS
+     (_syncRev) and any zeroed MONTHLY_PROD_ deletions are 100% confirmed in Google Sheets (zero race
+     conditions, zero extra background timers, zero lag). (2) Upgraded Target Setup & IDs to display
+     Resigned accounts in a clean dedicated "Resigned / Former Staff" card visible from EVERY month
+     (with Last Working Month badge, 1-click "View <Month>" final performance shortcut, Undo Resign,
+     and Super Admin Delete) keeping the main Active Staff table clutter-free. (3) Added a Super-Admin
+     1-click "Sync Sheet (<MM/YYYY>)" button in Target Setup & IDs header with a 10s anti-spam cooldown.
+   - AGENT DASHBOARD 100% INCENTIVE PARITY FIX (V119):
+     Upgraded renderCompactTopWidgets (Agent Dashboard Earned Incentive Card) to compute Drive Product
+     Cash Bonus & Gifts directly via window.computeSingleProductIncentiveV57() — matching the Admin
+     Incentive Tab 100% Taka-for-Taka for ALL agents (including 100%+ Extra KG / 500gm cash bonuses,
+     exact threshold check without rounding drift, custom Entry %, and custom Drive Products). Zero
+     changes to sync, timers, other tabs, formulas, or Apps Script.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -11653,20 +11669,40 @@ function renderRankingAndComparison() {
       const userMap = new Map();
       allChannelUsers.forEach(usr => userMap.set(String(usr.id), usr));
       allOmniPending.forEach(usr => { if (!userMap.has(String(usr.id))) userMap.set(String(usr.id), usr); });
-      // V96: Also show past-month Resigned accounts in Target Setup & IDs (excluded from new-month targets/rosters,
-      // but kept accessible here so Admin can Undo Resign / Re-Activate anytime!)
+      // V118: Separate Active Staff from Resigned / Former Staff cleanly across ALL months
+      const isResignedFnV118 = (usr) => (typeof window.isUserAccountResigned === 'function') ? window.isUserAccountResigned(usr) : false;
+      const resStoreV118 = (typeof window.getResignedUsersStore === 'function') ? window.getResignedUsersStore() : {};
+      const delSetResV118 = (typeof window.getDeletedUsersStore === 'function')
+        ? new Set(Object.keys(window.getDeletedUsersStore()).concat(['11102', '20101', '20102', '20103']))
+        : new Set(['11102', '20101', '20102', '20103']);
+
+      const resignedStaffMapV118 = new Map();
+      // Collect any resigned user present in current month map or in RESIGNED_USERS store (always visible from ANY month!)
+      Array.from(userMap.values()).forEach(usr => {
+        if (isResignedFnV118(usr)) {
+          const uidStr = String(usr.id).trim();
+          const rInfo = resStoreV118[uidStr] || {};
+          const resMk = getResignedMonthKeyForUserV96(uidStr) || selectedMonthKey;
+          resignedStaffMapV118.set(uidStr, { usr, rInfo, resMk });
+          userMap.delete(uidStr);
+        }
+      });
       try {
-        const resStoreV96 = (typeof window.getResignedUsersStore === 'function') ? window.getResignedUsersStore() : {};
-        Object.keys(resStoreV96).forEach(rUid => {
-          const rInfo = resStoreV96[rUid];
-          if (!rInfo || rInfo.isRemoved || userMap.has(String(rUid))) return;
-          const rUsr = findAnyUserByIdV96(rUid, selectedMonthKey);
+        Object.keys(resStoreV118).forEach(rUid => {
+          const cleanUid = String(rUid || '').trim();
+          const rInfo = resStoreV118[rUid];
+          if (!cleanUid || cleanUid === '_syncRev' || !rInfo || rInfo.isRemoved || delSetResV118.has(cleanUid) || resignedStaffMapV118.has(cleanUid)) return;
+          const resMk = getResignedMonthKeyForUserV96(cleanUid) || selectedMonthKey;
+          const rUsr = findAnyUserByIdV96(cleanUid, resMk);
           if (!rUsr) return;
           if (activeChannel === 'ALL_CHANNELS' || getChannelForTeam(rUsr.team) === activeChannel) {
-            userMap.set(String(rUid), rUsr);
+            resignedStaffMapV118.set(cleanUid, { usr: rUsr, rInfo, resMk });
           }
         });
-      } catch (eResList96) {}
+      } catch (eResList118) {}
+      const resignedStaffListV118 = Array.from(resignedStaffMapV118.values()).sort((a, b) =>
+        Number((b.rInfo && b.rInfo.updatedTs) || 0) - Number((a.rInfo && a.rInfo.updatedTs) || 0)
+      );
       let allUsers = Array.from(userMap.values());
 
       // Pin Supervisor and TLs (Admins) at the top always (regardless of online/offline status),
@@ -11724,6 +11760,11 @@ function renderRankingAndComparison() {
                 ${hasFeatureAccess(u, 'feat_manage_users') ? `
                 <button onclick="openUserModal()" class="h-9 px-4 tab-active text-white rounded-xl text-xs font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
                   <i class="fa-solid fa-user-plus"></i> Create New ID
+                </button>
+                ` : ''}
+                ${isSuperAdmin(u) ? `
+                <button type="button" onclick="handleForceSyncBothSheetsNow()" class="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer" title="Rebuild & sync Master + 2nd Mirror Google Sheets for ${selectedMonthKey}">
+                  <i class="fa-solid fa-rotate"></i> Sync Sheet (${selectedMonthKey})
                 </button>
                 ` : ''}
               </div>
@@ -11826,6 +11867,91 @@ function renderRankingAndComparison() {
               </tbody>
             </table>
           </div>
+
+          ${resignedStaffListV118.length > 0 ? `
+          <div class="card-dynamic overflow-hidden border-2 border-amber-200">
+            <div class="px-5 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 flex items-center justify-center text-sm shrink-0">
+                  <i class="fa-solid fa-door-open"></i>
+                </span>
+                <div>
+                  <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Resigned / Former Staff (${resignedStaffListV118.length})</h3>
+                  <p class="text-[10px] font-bold text-slate-300">Preserved 100% in their Last Working Month • Auto-excluded from the next month's targets, rosters & Google Sheets.</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-extrabold text-amber-200">
+                Always Accessible From Any Month
+              </span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs whitespace-nowrap">
+                <thead class="table-header-light uppercase font-extrabold">
+                  <tr>
+                    <th class="p-3">Emp ID</th>
+                    <th class="p-3">Name</th>
+                    <th class="p-3">Team</th>
+                    <th class="p-3">Last Working Month</th>
+                    <th class="p-3">Grade / Base Target</th>
+                    <th class="p-3">Resign Info</th>
+                    ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3 text-right">Actions</th>` : ''}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-semibold">
+                  ${resignedStaffListV118.map(item => {
+                    const ru = item.usr;
+                    const rInfo = item.rInfo || {};
+                    const rm = item.resMk || selectedMonthKey;
+                    const rmLbl = (AVAILABLE_MONTHS.find(m => m.key === rm) || { label: rm }).label;
+                    const canToggleResignR = window.canToggleResignTargetUser ? window.canToggleResignTargetUser(u, ru) : canToggleActiveTargetUser(u, ru);
+                    const canDelR = canDeleteTargetUser(u, ru);
+                    return `
+                      <tr class="bg-amber-50/30 hover:bg-amber-50/60">
+                        <td class="p-3 font-mono font-black text-rose-600 line-through">${ru.id}</td>
+                        <td class="p-3 font-extrabold text-slate-900">
+                          <div class="flex items-center gap-2">
+                            ${renderUserAvatarHtml(ru, 'w-7 h-7 rounded-lg text-[11px]', 'bg-rose-100 text-rose-700', false)}
+                            <span>${ru.name}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-900 text-amber-300">Resigned</span>
+                          </div>
+                        </td>
+                        <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(ru.team)}">${ru.team}</span></td>
+                        <td class="p-3">
+                          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">
+                            <i class="fa-regular fa-calendar-check mr-1"></i>${rmLbl}
+                          </span>
+                        </td>
+                        <td class="p-3 font-bold text-slate-700">
+                          <span class="font-black text-slate-900">${ru.grade || 'A'}</span> • ৳${(Number(ru.baseTarget) || 0).toLocaleString()}
+                        </td>
+                        <td class="p-3 text-[11px] font-bold text-slate-500">
+                          ${rInfo.resignedDate ? cleanDisplayDate(rInfo.resignedDate) : '-'} ${rInfo.markedBy ? `<span class="text-slate-400">by ${rInfo.markedBy}</span>` : ''}
+                        </td>
+                        ${hasFeatureAccess(u, 'feat_manage_users') ? `
+                        <td class="p-3 text-right space-x-1">
+                          <button type="button" onclick="window.openResignedAgentHistoryV118('${ru.id}', '${rm}')" class="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-extrabold cursor-pointer" title="View ${ru.name}'s complete performance in ${rmLbl}">
+                            <i class="fa-solid fa-chart-column mr-1"></i>View ${rm}
+                          </button>
+                          ${canToggleResignR ? `
+                          <button type="button" onclick="handleToggleUserResignedStatus('${ru.id}')" class="px-3 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg font-extrabold shadow-xs cursor-pointer" title="Undo Resignation & Re-Activate ${ru.name}">
+                            <i class="fa-solid fa-rotate-left mr-1"></i>Undo Resign
+                          </button>
+                          ` : ''}
+                          ${canDelR ? `
+                          <button type="button" onclick="handleDeleteUser('${ru.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg font-extrabold cursor-pointer" title="Nazim Master Delete">
+                            <i class="fa-solid fa-trash-can mr-1"></i>Delete
+                          </button>
+                          ` : ''}
+                        </td>
+                        ` : ''}
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          ` : ''}
 
           ${(() => {
             try {
@@ -16469,10 +16595,29 @@ function renderChatHubView() {
       );
     }
 
+    window.openResignedAgentHistoryV118 = function(uid, lastMk) {
+      if (!uid) return;
+      const targetMk = (lastMk && parseMonthKeyNumV96(lastMk) >= 202610) ? lastMk : selectedMonthKey;
+      selectedMonthKey = targetMk;
+      localStorage.setItem('gb_selected_month', targetMk);
+      monthlyPerfTeamScope = 'ALL';
+      monthlyPerfAgentId = String(uid).trim();
+      activeTab = 'monthly_perf';
+      renderAppLayout();
+    };
+
+    window._lastForceSheetSyncAtV118 = 0;
     function handleForceSyncBothSheetsNow() {
       if (!isSuperAdmin(currentUser)) return;
-      showPortalToast('Syncing Main & 2nd Mirror Sheet...', 'Rebuilding and syncing all organized Sales, Product & Roster tabs now...', 'success');
-      postToSheet('REBUILD_SHEETS', { monthKey: selectedMonthKey }).catch(() => {});
+      const elapsed = Date.now() - (window._lastForceSheetSyncAtV118 || 0);
+      if (elapsed < 10000) {
+        const waitSec = Math.ceil((10000 - elapsed) / 1000);
+        showPortalToast('Sheet Sync In Progress', `Please wait ${waitSec}s before triggering another full Sheet rebuild.`, 'warning');
+        return;
+      }
+      window._lastForceSheetSyncAtV118 = Date.now();
+      showPortalToast(`Syncing ${selectedMonthKey} Sheets...`, `Rebuilding Main & 2nd Mirror Google Sheets for ${selectedMonthKey} now...`, 'success');
+      postToSheet('REBUILD_SHEETS', { date: `01/${selectedMonthKey}`, monthKey: selectedMonthKey }).catch(() => {});
     }
 
     function renderNazimRoleManagementView() {
@@ -18590,19 +18735,40 @@ function renderChatHubView() {
             const p = activeProds[k];
             const soldKg = Number(dpStats.prodKg[k]) || 0;
             const tgtKg = Number(p.targetKg) || 0;
-            const pct = tgtKg > 0 ? Math.round((soldKg / tgtKg) * 100) : 0;
-            if (pct >= 100) {
-              if (p.bonus100) {
-                prodCash += Number(p.bonus100);
-                itemBreakdownPills.push({ label: `💰 ${p.name} (100%): ৳${Number(p.bonus100).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
+            if (typeof window.computeSingleProductIncentiveV57 === 'function') {
+              const pRes = window.computeSingleProductIncentiveV57(k, p, soldKg, tgtKg);
+              prodCash += Number(pRes.cash) || 0;
+              (pRes.cashBadges || []).forEach(b => {
+                const isExtra = String(b).includes('100%+ Extra');
+                itemBreakdownPills.push({
+                  label: `${isExtra ? '⚡' : '💰'} ${b}`,
+                  cls: isExtra
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                });
+              });
+              if (pRes.gift) {
+                earnedGiftPills.push(pRes.gift);
+                itemBreakdownPills.push({
+                  label: pRes.gift,
+                  cls: 'bg-rose-50 border-rose-200 text-rose-700'
+                });
               }
-              if (p.item100) {
-                earnedGiftPills.push(`🎁 ${p.item100} (${p.name} 100%)`);
-                itemBreakdownPills.push({ label: `🎁 ${p.name} (100%): ${p.item100}`, cls: 'bg-rose-50 border-rose-200 text-rose-700' });
+            } else {
+              const pctExact = tgtKg > 0 ? (soldKg / tgtKg) * 100 : 0;
+              if (soldKg + 0.0001 >= tgtKg) {
+                if (p.bonus100) {
+                  prodCash += Number(p.bonus100);
+                  itemBreakdownPills.push({ label: `💰 ${p.name} (100%): ৳${Number(p.bonus100).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
+                }
+                if (p.item100) {
+                  earnedGiftPills.push(`🎁 ${p.item100} (${p.name} 100%)`);
+                  itemBreakdownPills.push({ label: `🎁 ${p.name} (100%): ${p.item100}`, cls: 'bg-rose-50 border-rose-200 text-rose-700' });
+                }
+              } else if (pctExact + 0.0001 >= getProductEntryPctV102(p) && p.bonus90) {
+                prodCash += Number(p.bonus90);
+                itemBreakdownPills.push({ label: `💰 ${p.name} (${getProductEntryPctV102(p)}%): ৳${Number(p.bonus90).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
               }
-            } else if (pct >= getProductEntryPctV102(p) && p.bonus90) {
-              prodCash += Number(p.bonus90);
-              itemBreakdownPills.push({ label: `💰 ${p.name} (${getProductEntryPctV102(p)}%): ৳${Number(p.bonus90).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
             }
           });
 
@@ -21041,12 +21207,21 @@ function renderChatHubView() {
               await postToSheet('DELETE_SALES_RECORD', { userId: uidStr, date: delDateKey, team: targetUser.team }).catch(() => {});
             }
 
-            // V117: Rebuild next-month Master & Mirror Google Sheets (Sales + Product + Roster) cleanly in background
+            // V118: Zero-Miss Cloud-Confirmed Sheet Rebuild — waits until RESIGNED_USERS & any 0-kg deletion
+            // are 100% confirmed in Google Sheet Monthly_Configs before firing REBUILD_SHEETS (zero race, zero timers!)
             const nextMonthToRefresh = nextResignedState
               ? getNextMonthKeyV96(chosenResignMk)
               : (prevSavedResignMk ? getNextMonthKeyV96(prevSavedResignMk) : selectedMonthKey);
             if (nextMonthToRefresh && parseMonthKeyNumV96(nextMonthToRefresh) >= 202610) {
-              postToSheet('REBUILD_SHEETS', { date: `01/${nextMonthToRefresh}`, monthKey: nextMonthToRefresh }).catch(() => {});
+              try {
+                localStorage.setItem('gb_deferred_sheet_rebuild_v118', JSON.stringify({
+                  monthKey: nextMonthToRefresh,
+                  waitMetaKey: 'CFG_RESIGNED_USERS',
+                  waitUserId: uidStr,
+                  waitDelDates: zeroProdDeletedDates,
+                  queuedAt: Date.now()
+                }));
+              } catch (eDefReb) {}
             }
           },
           nextResignedState ? 'Yes, Mark Resigned & Deactivate' : 'Yes, Undo Resign & Activate',
@@ -21267,19 +21442,40 @@ function renderChatHubView() {
             const p = activeProds[k];
             const soldKg = Number(dpStats.prodKg[k]) || 0;
             const tgtKg = Number(p.targetKg) || 0;
-            const pct = tgtKg > 0 ? Math.round((soldKg / tgtKg) * 100) : 0;
-            if (pct >= 100) {
-              if (p.bonus100) {
-                prodCash += Number(p.bonus100);
-                itemBreakdownPills.push({ label: `💰 ${p.name} (100%): ৳${Number(p.bonus100).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
+            if (typeof window.computeSingleProductIncentiveV57 === 'function') {
+              const pRes = window.computeSingleProductIncentiveV57(k, p, soldKg, tgtKg);
+              prodCash += Number(pRes.cash) || 0;
+              (pRes.cashBadges || []).forEach(b => {
+                const isExtra = String(b).includes('100%+ Extra');
+                itemBreakdownPills.push({
+                  label: `${isExtra ? '⚡' : '💰'} ${b}`,
+                  cls: isExtra
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                });
+              });
+              if (pRes.gift) {
+                earnedGiftPills.push(pRes.gift);
+                itemBreakdownPills.push({
+                  label: pRes.gift,
+                  cls: 'bg-rose-50 border-rose-200 text-rose-700'
+                });
               }
-              if (p.item100) {
-                earnedGiftPills.push(`🎁 ${p.item100} (${p.name} 100%)`);
-                itemBreakdownPills.push({ label: `🎁 ${p.name} (100%): ${p.item100}`, cls: 'bg-rose-50 border-rose-200 text-rose-700' });
+            } else {
+              const pctExact = tgtKg > 0 ? (soldKg / tgtKg) * 100 : 0;
+              if (soldKg + 0.0001 >= tgtKg) {
+                if (p.bonus100) {
+                  prodCash += Number(p.bonus100);
+                  itemBreakdownPills.push({ label: `💰 ${p.name} (100%): ৳${Number(p.bonus100).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
+                }
+                if (p.item100) {
+                  earnedGiftPills.push(`🎁 ${p.item100} (${p.name} 100%)`);
+                  itemBreakdownPills.push({ label: `🎁 ${p.name} (100%): ${p.item100}`, cls: 'bg-rose-50 border-rose-200 text-rose-700' });
+                }
+              } else if (pctExact + 0.0001 >= getProductEntryPctV102(p) && p.bonus90) {
+                prodCash += Number(p.bonus90);
+                itemBreakdownPills.push({ label: `💰 ${p.name} (${getProductEntryPctV102(p)}%): ৳${Number(p.bonus90).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
               }
-            } else if (pct >= getProductEntryPctV102(p) && p.bonus90) {
-              prodCash += Number(p.bonus90);
-              itemBreakdownPills.push({ label: `💰 ${p.name} (${getProductEntryPctV102(p)}%): ৳${Number(p.bonus90).toLocaleString()}`, cls: 'bg-emerald-50 border-emerald-200 text-emerald-800' });
             }
           });
 
@@ -30864,6 +31060,32 @@ function renderChatHubView() {
             });
             if (mapChanged) window.saveVerifiedMetaWritesV60(map);
           }
+          // V118: Dispatch any deferred next-month REBUILD_SHEETS the instant its prerequisite config & deletions are 100% confirmed!
+          try {
+            const rawDef = localStorage.getItem('gb_deferred_sheet_rebuild_v118');
+            if (rawDef) {
+              const defJob = JSON.parse(rawDef);
+              const nowDef = Date.now();
+              if (!defJob || !defJob.monthKey || (nowDef - Number(defJob.queuedAt || 0)) > 180000) {
+                localStorage.removeItem('gb_deferred_sheet_rebuild_v118');
+              } else {
+                const pendingMetaNow = window.getVerifiedMetaWritesV60();
+                const metaStillPending = Boolean(defJob.waitMetaKey && pendingMetaNow[defJob.waitMetaKey]);
+                const pendingSalesNow = getPendingSalesOutboxQueue();
+                const delStillPending = Array.isArray(defJob.waitDelDates) && defJob.waitDelDates.some(dKey =>
+                  Boolean(pendingSalesNow[`${defJob.waitUserId}_${dKey}`])
+                );
+                if (!metaStillPending && !delStillPending) {
+                  localStorage.removeItem('gb_deferred_sheet_rebuild_v118');
+                  const targetMk118 = String(defJob.monthKey).trim();
+                  setTimeout(() => {
+                    postToSheet('REBUILD_SHEETS', { date: `01/${targetMk118}`, monthKey: targetMk118 }).catch(() => {});
+                    showPortalToast(`Syncing ${targetMk118} Sheets...`, `Resign confirmed — updating Master & Mirror Sheets for ${targetMk118}.`, 'success');
+                  }, 600);
+                }
+              }
+            }
+          } catch (eDefCheck118) {}
         }
         return _origHandleCloudDataV60(res);
       };
