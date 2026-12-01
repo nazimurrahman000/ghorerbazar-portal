@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v131)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v132)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -445,6 +445,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (7) Pairs with appscript-v39.js (zero future visual tabs created in Master/Mirror Sheets until the
      month arrives at 10:00 AM on the 1st, plus removeEmptyFutureTabsNow() toolbar utility). Zero changes
      to DAILY_SALES_SUBMIT / fastSubmit / formulas / timers.
+   - DEEP AUDIT POLISH — MODAL GUARD, NOTICE ESCAPING & AVATAR CLEANUP (V132 + APPSCRIPT V40):
+     (1) Added 'rosterAddModal' to isAnyModalOpen() so 3.5s cloud sync never closes the Duty Roster
+     Add Member modal mid-entry.
+     (2) Applied escapeHtmlSafeV131() to Official Notice & Bell Notification titles/messages across
+     Notice Board, Announcement Modal, Chat Notice Banner, and Bell dropdown (safe rendering of '<'/'>').
+     (3) Prevented V48 handleCloudData from re-writing '__REMOVED__' back into localStorage gb_avatar_<uid>
+     after V49 removes a deleted profile picture.
+     (4) Pairs with appscript-v40.js (hydrates ACTIVE_PORTAL_MASTER_CFG_V11 from monthlyConfigs before
+     1st-of-month 10:00 AM rollover tab creation so future custom/renamed teams are always preserved).
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -1666,7 +1675,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
     function isAnyModalOpen() {
       if (notificationDropdownOpen || profileMenuDropdownOpen || window._openAgentActionMenuUidV128) return true;
-      const modalIds = ['markLeaveModal', 'submitModal', 'userModal', 'breakModal', 'editAttModal', 'productConfigModal', 'gradeConfigModal', 'confirmWarningModal', 'aiImportModal', 'logoutConfirmModal', 'announceModal', 'driveProdModal', 'noticeBoardModal', 'profilePicModal', 'chatDeleteModal', 'customChatGroupModal', 'changePasswordModal', 'sprintRewardsConfigModal', 'masterPortalSettingsModal', 'agentSwapRequestModal', 'moveReportDateModal', 'renameTeamModal'];
+      const modalIds = ['markLeaveModal', 'submitModal', 'userModal', 'breakModal', 'editAttModal', 'productConfigModal', 'gradeConfigModal', 'confirmWarningModal', 'aiImportModal', 'logoutConfirmModal', 'announceModal', 'driveProdModal', 'noticeBoardModal', 'profilePicModal', 'chatDeleteModal', 'customChatGroupModal', 'changePasswordModal', 'sprintRewardsConfigModal', 'masterPortalSettingsModal', 'agentSwapRequestModal', 'moveReportDateModal', 'renameTeamModal', 'rosterAddModal'];
       return modalIds.some(id => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
@@ -15544,8 +15553,8 @@ function renderRankingAndComparison() {
                         ${!n.read ? `<span class="w-2 h-2 rounded-full bg-red-600 shrink-0" title="Unread"></span>` : ''}
                       </div>
                     </div>
-                    <h5 class="text-xs font-black text-slate-900 mt-1 truncate">${n.title}</h5>
-                    <p class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug whitespace-normal">${n.message}</p>
+                    <h5 class="text-xs font-black text-slate-900 mt-1 truncate">${escapeHtmlSafeV131(n.title)}</h5>
+                    <p class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug whitespace-normal">${escapeHtmlSafeV131(n.message)}</p>
                   </div>
                 </div>
               `}).join('')}
@@ -16333,10 +16342,10 @@ function renderRankingAndComparison() {
                     <div class="min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-[9px] font-black uppercase">${formatNoticeTargetLabel(nt.targetTeam)}</span>
-                        <strong class="text-xs font-black text-slate-900 truncate">${nt.title}</strong>
+                        <strong class="text-xs font-black text-slate-900 truncate">${escapeHtmlSafeV131(nt.title)}</strong>
                         <span class="text-[10px] font-bold text-slate-400">• ${nt.date} ${nt.time}</span>
                       </div>
-                      <p class="text-[11px] font-semibold text-slate-700 mt-1 whitespace-normal">${nt.message}</p>
+                      <p class="text-[11px] font-semibold text-slate-700 mt-1 whitespace-normal">${escapeHtmlSafeV131(nt.message)}</p>
                     </div>
                     <button type="button" onclick="handleDeleteOfficialNotice('${nt.id}')" title="Delete Notice" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center shrink-0">
                       <i class="fa-solid fa-trash-can text-[11px]"></i>
@@ -16492,11 +16501,11 @@ function renderRankingAndComparison() {
                   <div class="flex items-center justify-between gap-2 mb-1.5">
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="px-2 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase">${formatNoticeTargetLabel(nt.targetTeam)}</span>
-                      <h4 class="text-sm font-black text-slate-900">${nt.title}</h4>
+                      <h4 class="text-sm font-black text-slate-900">${escapeHtmlSafeV131(nt.title)}</h4>
                     </div>
                     <span class="text-[10px] font-bold text-slate-500"><i class="fa-regular fa-clock mr-1"></i>${nt.date} • ${nt.time}</span>
                   </div>
-                  <p class="text-xs font-bold text-slate-700 leading-relaxed whitespace-pre-wrap">${nt.message}</p>
+                  <p class="text-xs font-bold text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtmlSafeV131(nt.message)}</p>
                   <div class="mt-2 pt-2 border-t border-amber-200/60 flex items-center justify-between text-[10px] font-extrabold text-amber-800">
                     <span>Posted by: ${nt.senderName}</span>
                     ${hasFeatureAccess(currentUser, 'feat_post_notice') ? `
@@ -16939,7 +16948,7 @@ function renderChatHubView() {
                   <span class="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-[9px] font-black uppercase">Latest Official Notice (${formatNoticeTargetLabel(latestNotice.targetTeam)})</span>
                   <span class="text-[10px] font-bold text-slate-400">By ${latestNotice.senderName} • ${latestNotice.date} ${latestNotice.time}</span>
                 </div>
-                <p class="text-xs font-extrabold text-slate-900 truncate mt-0.5">${latestNotice.title}: <span class="font-bold text-slate-700">${latestNotice.message}</span></p>
+                <p class="text-xs font-extrabold text-slate-900 truncate mt-0.5">${escapeHtmlSafeV131(latestNotice.title)}: <span class="font-bold text-slate-700">${escapeHtmlSafeV131(latestNotice.message)}</span></p>
               </div>
             </div>
             ${hasFeatureAccess(u, 'feat_post_notice') ? `
@@ -23725,8 +23734,11 @@ function renderChatHubView() {
             const cldAv = (res.monthlyConfigs['USER_AVATARS'] && typeof res.monthlyConfigs['USER_AVATARS'] === 'object') ? res.monthlyConfigs['USER_AVATARS'] : {};
             mergedConfigs['USER_AVATARS'] = isRecentConfigEdit ? { ...cldAv, ...locAv } : { ...locAv, ...cldAv };
             Object.keys(mergedConfigs['USER_AVATARS']).forEach(uidKey => {
-              if (mergedConfigs['USER_AVATARS'][uidKey]) {
-                try { localStorage.setItem('gb_avatar_' + uidKey, mergedConfigs['USER_AVATARS'][uidKey]); } catch (e) {}
+              const avValV132 = mergedConfigs['USER_AVATARS'][uidKey];
+              if (avValV132 && avValV132 !== '__REMOVED__') {
+                try { localStorage.setItem('gb_avatar_' + uidKey, avValV132); } catch (e) {}
+              } else if (avValV132 === '__REMOVED__') {
+                try { localStorage.removeItem('gb_avatar_' + uidKey); } catch (e) {}
               }
             });
           }
@@ -35231,8 +35243,8 @@ function renderChatHubView() {
                           </button>
                         </div>
                       </div>
-                      <h5 class="text-xs font-black text-slate-900 mt-0.5 truncate">${n.title}</h5>
-                      <p class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug whitespace-normal ${isNotice ? 'line-clamp-2' : ''}">${n.message}</p>
+                      <h5 class="text-xs font-black text-slate-900 mt-0.5 truncate">${escapeHtmlSafeV131(n.title)}</h5>
+                      <p class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug whitespace-normal ${isNotice ? 'line-clamp-2' : ''}">${escapeHtmlSafeV131(n.message)}</p>
                       ${isLongNotice ? `<span class="inline-block mt-1 text-[10px] font-black text-orange-600">Click to read full notice →</span>` : ''}
                     </div>
                   </div>
