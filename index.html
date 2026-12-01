@@ -19902,7 +19902,7 @@ function renderChatHubView() {
           const img = new Image();
           img.onload = function() {
             const canvas = document.createElement('canvas');
-            const size = 84;
+            const size = 64;
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext('2d');
@@ -19910,14 +19910,23 @@ function renderChatHubView() {
             const sx = (img.width - minDim) / 2;
             const sy = (img.height - minDim) / 2;
             ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
-            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.62);
 
             localStorage.setItem('gb_avatar_' + targetId, compressedDataUrl);
             const configs = getStored('monthly_configs', {});
-            if (!configs['USER_AVATARS'] || typeof configs['USER_AVATARS'] !== 'object') {
-              configs['USER_AVATARS'] = {};
+            // V131: Auto-shard USER_AVATARS under 42,000 chars so Google Sheets' 50K cell limit is NEVER hit!
+            const shardKeysV131 = ['USER_AVATARS', 'USER_AVATARS_2', 'USER_AVATARS_3', 'USER_AVATARS_4', 'USER_AVATARS_5', 'USER_AVATARS_6'];
+            let chosenShard = shardKeysV131.find(sk => configs[sk] && typeof configs[sk] === 'object' && Object.prototype.hasOwnProperty.call(configs[sk], targetId));
+            if (!chosenShard) {
+              chosenShard = shardKeysV131.find(sk => {
+                const curObj = (configs[sk] && typeof configs[sk] === 'object') ? configs[sk] : {};
+                return (JSON.stringify(curObj).length + compressedDataUrl.length + 32) < 42000;
+              }) || shardKeysV131[shardKeysV131.length - 1];
             }
-            configs['USER_AVATARS'][targetId] = compressedDataUrl;
+            if (!configs[chosenShard] || typeof configs[chosenShard] !== 'object') {
+              configs[chosenShard] = {};
+            }
+            configs[chosenShard][targetId] = compressedDataUrl;
             setStored('monthly_configs', configs);
             markLocalUserOrConfigMutatedNow();
 
@@ -19926,9 +19935,13 @@ function renderChatHubView() {
             renderAppLayout();
             showPortalToast('Profile Picture Synced!', 'Profile photo is now live across all user panels.', 'success');
 
+            const singleAvDeltaV131 = {};
+            singleAvDeltaV131[targetId] = compressedDataUrl;
             postToSheet('SAVE_MONTHLY_CONFIG', {
-              monthKey: 'USER_AVATARS',
-              configJson: JSON.stringify(configs['USER_AVATARS']),
+              monthKey: chosenShard,
+              skipRebuild: true,
+              mergeAvatarEntry: true,
+              configJson: JSON.stringify(singleAvDeltaV131),
               ...logMeta
             }).catch(() => {
               setTimeout(() => fetchFromSheet(true), 1200);
@@ -24922,13 +24935,16 @@ function renderChatHubView() {
         const targetId = String(userId || profilePicTargetUserId || currentUser.id).trim();
         try { localStorage.removeItem('gb_avatar_' + targetId); } catch (e) {}
         const configs = { ...getStored('monthly_configs', {}) };
-        if (!configs['USER_AVATARS'] || typeof configs['USER_AVATARS'] !== 'object') {
-          configs['USER_AVATARS'] = {};
-        } else {
-          configs['USER_AVATARS'] = { ...configs['USER_AVATARS'] };
-        }
-        // Mark as __REMOVED__ so every other logged-in panel purges its local cache for this user!
-        configs['USER_AVATARS'][targetId] = '__REMOVED__';
+        const matchedShards = Object.keys(configs).filter(sk =>
+          (sk === 'USER_AVATARS' || sk.startsWith('USER_AVATARS_')) &&
+          configs[sk] && typeof configs[sk] === 'object' && Object.prototype.hasOwnProperty.call(configs[sk], targetId)
+        );
+        const targetShards = matchedShards.length > 0 ? matchedShards : ['USER_AVATARS'];
+        targetShards.forEach(sk => {
+          configs[sk] = (configs[sk] && typeof configs[sk] === 'object') ? { ...configs[sk] } : {};
+          // Mark as __REMOVED__ so every other logged-in panel purges its local cache for this user!
+          configs[sk][targetId] = '__REMOVED__';
+        });
         setStored('monthly_configs', configs);
         markLocalUserOrConfigMutatedNow();
 
@@ -24937,37 +24953,49 @@ function renderChatHubView() {
         renderAppLayout();
         showPortalToast('Profile Picture Removed', 'Removed across all user panels.', 'warning');
 
-        postToSheet('SAVE_MONTHLY_CONFIG', {
-          monthKey: 'USER_AVATARS',
-          configJson: JSON.stringify(configs['USER_AVATARS']),
-          ...logMeta
-        }).catch(() => {});
+        targetShards.forEach((sk, sIdx) => {
+          const remDelta = {};
+          remDelta[targetId] = '__REMOVED__';
+          postToSheet('SAVE_MONTHLY_CONFIG', {
+            monthKey: sk,
+            skipRebuild: true,
+            mergeAvatarEntry: true,
+            configJson: JSON.stringify(remDelta),
+            ...(sIdx === 0 ? logMeta : {})
+          }).catch(() => {});
+        });
       };
 
       const _origHandleCloudDataV49 = handleCloudData;
       handleCloudData = function(res) {
-        if (res && res.monthlyConfigs && typeof res.monthlyConfigs === 'object' && res.monthlyConfigs['USER_AVATARS']) {
+        if (res && res.monthlyConfigs && typeof res.monthlyConfigs === 'object') {
           const localCfg = getStored('monthly_configs', {});
-          const locAv = (localCfg['USER_AVATARS'] && typeof localCfg['USER_AVATARS'] === 'object') ? localCfg['USER_AVATARS'] : {};
-          const cldAv = (res.monthlyConfigs['USER_AVATARS'] && typeof res.monthlyConfigs['USER_AVATARS'] === 'object') ? res.monthlyConfigs['USER_AVATARS'] : {};
           const isRecentEdit = (Date.now() - lastLocalUserOrConfigMutationMs) < 10000;
+          const allAvShards = Array.from(new Set([
+            ...Object.keys(localCfg),
+            ...Object.keys(res.monthlyConfigs)
+          ])).filter(sk => sk === 'USER_AVATARS' || sk.startsWith('USER_AVATARS_'));
 
-          const syncedAv = {};
-          const allUids = new Set([...Object.keys(locAv), ...Object.keys(cldAv)]);
-          allUids.forEach(uidKey => {
-            const val = isRecentEdit
-              ? (locAv[uidKey] !== undefined ? locAv[uidKey] : cldAv[uidKey])
-              : (cldAv[uidKey] !== undefined ? cldAv[uidKey] : '__REMOVED__');
-
-            if (!val || val === '__REMOVED__') {
-              syncedAv[uidKey] = '__REMOVED__';
-              try { localStorage.removeItem('gb_avatar_' + uidKey); } catch (e) {}
-            } else {
-              syncedAv[uidKey] = val;
-              try { localStorage.setItem('gb_avatar_' + uidKey, val); } catch (e) {}
-            }
+          allAvShards.forEach(sk => {
+            if (!res.monthlyConfigs[sk] && !localCfg[sk]) return;
+            const locAv = (localCfg[sk] && typeof localCfg[sk] === 'object') ? localCfg[sk] : {};
+            const cldAv = (res.monthlyConfigs[sk] && typeof res.monthlyConfigs[sk] === 'object') ? res.monthlyConfigs[sk] : {};
+            const syncedAv = {};
+            const allUids = new Set([...Object.keys(locAv), ...Object.keys(cldAv)]);
+            allUids.forEach(uidKey => {
+              const val = isRecentEdit
+                ? (locAv[uidKey] !== undefined ? locAv[uidKey] : cldAv[uidKey])
+                : (cldAv[uidKey] !== undefined ? cldAv[uidKey] : '__REMOVED__');
+              if (!val || val === '__REMOVED__') {
+                syncedAv[uidKey] = '__REMOVED__';
+                try { localStorage.removeItem('gb_avatar_' + uidKey); } catch (e) {}
+              } else {
+                syncedAv[uidKey] = val;
+                try { localStorage.setItem('gb_avatar_' + uidKey, val); } catch (e) {}
+              }
+            });
+            res.monthlyConfigs[sk] = syncedAv;
           });
-          res.monthlyConfigs['USER_AVATARS'] = syncedAv;
         }
         return _origHandleCloudDataV49(res);
       };
@@ -34189,7 +34217,7 @@ function renderChatHubView() {
             delete obj.users[oldId];
             cfgChg = true;
           }
-          if (['USER_AVATARS', 'ROLE_PERMISSIONS', 'DEACTIVATED_USERS', 'RESIGNED_USERS', 'TRANSFERRED_USERS', 'USER_JOIN_MONTHS'].includes(cKey)) {
+          if (cKey.startsWith('USER_AVATARS_') || ['USER_AVATARS', 'ROLE_PERMISSIONS', 'DEACTIVATED_USERS', 'RESIGNED_USERS', 'TRANSFERRED_USERS', 'USER_JOIN_MONTHS'].includes(cKey)) {
             if (obj[oldId] !== undefined) {
               if (obj[newId] === undefined) obj[newId] = obj[oldId];
               delete obj[oldId];
