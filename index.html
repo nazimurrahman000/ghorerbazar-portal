@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v126)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v128)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -397,6 +397,29 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      with targetMonthKey; Cross-Channel Moves (FB <-> WA) in future/past months send crossChannelMove:true so
      BOTH FB & WA tabs rebuild (zero ghost rows); Shift option Add/Remove sends skipRebuild:true (~0.2s sync);
      and Deactivate/Delete pass targetMonthKey:selectedMonthKey. Pairs with appscript-v36.js.
+   - CLEAN MONTH DROPDOWN SCOPE (NOV 2026 START + NO FUTURE MONTHS FOR AGENTS) & V48 SYNC FIX (V127 + APPSCRIPT V37):
+     (1) Portal launch baseline set to November 2026 (11/2026): removed October 2026 from AVAILABLE_MONTHS
+     and Resign/Transfer month dropdowns for all roles (auto-clamps any stale <11/2026 localStorage key).
+     (2) Agents (role='agent') top-bar Month Dropdown now shows ONLY November 2026 up to the current live
+     active month (capped further at transferredMonth if Transferred) — zero unnecessary future months for
+     agents, while Admins/TLs/Supervisors keep full future-month planning access (11/2026+).
+     (3) Fixed V48 handleCloudData currentUser refresh to use resolveEffectiveSessionUserV97() (matching base
+     handleCloudData so monthly team moves & Transferred sessions never drift on background polls).
+     (4) Pairs with appscript-v37.js (once-per-month Sheet tab auto-hide that respects manually unhidden
+     past-month tabs in both Master & 2nd Mirror Sheets). Zero extra timers, zero slowness.
+   - TARGET SETUP & IDs CLEAN ZERO-SCROLL TABLE & FLOATING ACTION MENU (V128 + APPSCRIPT V38):
+     (1) Redesigned Target Setup & IDs (renderManageAgents) into a clean, zero-horizontal-scroll 6-column
+     layout: Member (Avatar + Name + ID + Role + Live Status), Team, Grade, Monthly Target (Base + +5%
+     stacked), Password (compact eye toggle), and a single crisp 'Actions ▾' button visible immediately
+     without scrolling.
+     (2) Added fixed-position floating Action Popover (#gbAgentActionMenuV128) showing the exact Member's
+     Avatar, Name, ID & Team at the top with all existing actions neatly grouped (Quick Assign Team for
+     Floating/Pending, Edit, Roles, Release, Deactivate/Activate, Transfer, Resign/Undo Resign & Super Admin
+     Delete) + auto-flip up/down positioning, Escape/outside-click/scroll close, isAnyModalOpen guard & full
+     Dark Mode styling. Also applies to the Resigned & Transferred / Former Staff card.
+     (3) Added instant 0ms in-place Name/ID search & Team filter pills inside Target Setup & IDs.
+     (4) Preserves 100% of V58 (Edit Sprint Targets) & V59 (Master Settings) header hooks, Scheduled Joiners
+     card, and all existing permissions/sync. Pairs with appscript-v38.js (auto-removes pre-Nov 2026 tabs).
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -841,11 +864,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     function freezePrevMonthUserSnapshotV96(uid, editMonthKey) {
       const cleanUid = String(uid || '').trim();
       const editMk = String(editMonthKey || selectedMonthKey || '').trim();
-      if (!cleanUid || parseMonthKeyNumV96(editMk) <= 202610) return [];
+      if (!cleanUid || parseMonthKeyNumV96(editMk) <= 202611) return [];
       const activeMk = getEffectivePortalActiveMonthKeyStrV95();
       const prevMk = getPreviousMonthKeyV96(editMk);
       const candidateMonths = Array.from(new Set([prevMk, activeMk])).filter(sm =>
-        sm && parseMonthKeyNumV96(sm) >= 202610 && compareMonthKeysV96(sm, editMk) < 0
+        sm && parseMonthKeyNumV96(sm) >= 202611 && compareMonthKeysV96(sm, editMk) < 0
       );
       if (candidateMonths.length === 0) return [];
 
@@ -927,18 +950,45 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       return updatedRow;
     }
 
+    const PORTAL_MIN_MONTH_KEY_V127 = '11/2026';
+    const PORTAL_MIN_MONTH_NUM_V127 = 202611;
+
     function buildAvailableMonthsList() {
       const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       const list = [];
       const maxYear = Math.max(2029, new Date().getFullYear() + 3);
       for (let y = 2026; y <= maxYear; y++) {
         for (let m = 1; m <= 12; m++) {
-          if (y === 2026 && m < 10) continue;
+          if (y === 2026 && m < 11) continue;
           const key = `${String(m).padStart(2, '0')}/${y}`;
           list.push({ key, label: `${monthNames[m - 1]} ${y}` });
         }
       }
       return list;
+    }
+
+    function getMaxAllowedMonthKeyForUserV127(userObj) {
+      if (!userObj || isSuperAdmin(userObj)) return '';
+      const liveMk = getEffectivePortalActiveMonthKeyStrV95();
+      const isTrans = (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(userObj));
+      const transMk = isTrans ? getTransferredMonthKeyForUserV124(userObj.id) : '';
+      if (userObj.role === 'agent') {
+        if (isTrans && transMk && compareMonthKeysV96(transMk, liveMk) < 0) return transMk;
+        return liveMk;
+      }
+      if (isTrans && transMk) return transMk;
+      return '';
+    }
+
+    function clampSelectedMonthKeyForUserV127(mk, userObj) {
+      const fallbackMk = getEffectivePortalActiveMonthKeyStrV95();
+      let cleanMk = (mk && parseMonthKeyNumV96(mk) >= PORTAL_MIN_MONTH_NUM_V127) ? String(mk).trim() : fallbackMk;
+      if (parseMonthKeyNumV96(cleanMk) < PORTAL_MIN_MONTH_NUM_V127) cleanMk = PORTAL_MIN_MONTH_KEY_V127;
+      const maxMk = getMaxAllowedMonthKeyForUserV127(userObj);
+      if (maxMk && compareMonthKeysV96(cleanMk, maxMk) > 0) {
+        cleanMk = maxMk;
+      }
+      return cleanMk;
     }
 
     const AVAILABLE_MONTHS = buildAvailableMonthsList();
@@ -1489,10 +1539,14 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const lastAutoMonth = localStorage.getItem('gb_last_auto_month');
       if (lastAutoMonth !== portalActiveMonth) {
         localStorage.setItem('gb_last_auto_month', portalActiveMonth);
-        localStorage.setItem('gb_selected_month', portalActiveMonth);
-        return portalActiveMonth;
+        const clampedRoll = clampSelectedMonthKeyForUserV127(portalActiveMonth, currentUser);
+        localStorage.setItem('gb_selected_month', clampedRoll);
+        return clampedRoll;
       }
-      return localStorage.getItem('gb_selected_month') || portalActiveMonth;
+      const rawStoredMk = localStorage.getItem('gb_selected_month') || portalActiveMonth;
+      const clampedStored = clampSelectedMonthKeyForUserV127(rawStoredMk, currentUser);
+      if (clampedStored !== rawStoredMk) localStorage.setItem('gb_selected_month', clampedStored);
+      return clampedStored;
     })();
     let dashboardScope = (currentUser && currentUser.role === 'admin' && getChannelForTeam(currentUser.team) === activeChannel) ? normalizeTeamNameAlias(currentUser.team) : 'ALL';
     
@@ -1569,7 +1623,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
 
     function isAnyModalOpen() {
-      if (notificationDropdownOpen || profileMenuDropdownOpen) return true;
+      if (notificationDropdownOpen || profileMenuDropdownOpen || window._openAgentActionMenuUidV128) return true;
       const modalIds = ['markLeaveModal', 'submitModal', 'userModal', 'breakModal', 'editAttModal', 'productConfigModal', 'gradeConfigModal', 'confirmWarningModal', 'aiImportModal', 'logoutConfirmModal', 'announceModal', 'driveProdModal', 'noticeBoardModal', 'profilePicModal', 'chatDeleteModal', 'customChatGroupModal', 'changePasswordModal', 'sprintRewardsConfigModal', 'masterPortalSettingsModal', 'agentSwapRequestModal', 'moveReportDateModal', 'renameTeamModal'];
       return modalIds.some(id => {
         const el = document.getElementById(id);
@@ -2876,8 +2930,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     }
 
     function changeSelectedMonth(newMonthKey) {
-      selectedMonthKey = newMonthKey;
-      localStorage.setItem('gb_selected_month', newMonthKey);
+      if (typeof window.closeAgentActionMenuV128 === 'function') window.closeAgentActionMenuV128();
+      const safeMkV127 = clampSelectedMonthKeyForUserV127(newMonthKey, currentUser);
+      selectedMonthKey = safeMkV127;
+      localStorage.setItem('gb_selected_month', safeMkV127);
       window.rosterEditModeActiveV121 = false;
       renderAppLayout();
     }
@@ -3544,9 +3600,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       if (currentUser) {
         const isTransSessInitV124 = (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(currentUser) && !isSuperAdmin(currentUser));
         const transLastMkInitV124 = isTransSessInitV124 ? getTransferredMonthKeyForUserV124(currentUser.id) : '';
-        if (isTransSessInitV124 && transLastMkInitV124 && compareMonthKeysV96(selectedMonthKey, transLastMkInitV124) > 0) {
-          selectedMonthKey = transLastMkInitV124;
-          localStorage.setItem('gb_selected_month', transLastMkInitV124);
+        const clampedInitMkV127 = clampSelectedMonthKeyForUserV127(selectedMonthKey, currentUser);
+        if (clampedInitMkV127 !== selectedMonthKey) {
+          selectedMonthKey = clampedInitMkV127;
+          localStorage.setItem('gb_selected_month', clampedInitMkV127);
         }
         currentUser = resolveEffectiveSessionUserV97(currentUser, (isTransSessInitV124 && transLastMkInitV124) ? transLastMkInitV124 : getEffectivePortalActiveMonthKeyStrV95());
         setStored('session_user', currentUser);
@@ -3740,6 +3797,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     }
 
     function setTab(tab) {
+      if (typeof window.closeAgentActionMenuV128 === 'function') window.closeAgentActionMenuV128();
       activeTab = tab;
       if (tab === 'chat') {
         markChatChannelRead(activeChatChannelId);
@@ -3787,7 +3845,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       if (dateStr && dateStr !== 'ALL' && dateStr.length === 10) {
         const mKey = dateStr.substring(3);
         if (mKey && mKey.length === 7) {
-          selectedMonthKey = mKey;
+          const safeRepMkV127 = clampSelectedMonthKeyForUserV127(mKey, currentUser);
+          selectedMonthKey = safeRepMkV127;
           localStorage.setItem('gb_selected_month', selectedMonthKey);
         }
       }
@@ -4021,12 +4080,17 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                   const isNonLiveMkV124 = !isTransUsrHdr && liveMkHdrV124 && selectedMonthKey !== liveMkHdrV124;
                   const nonLiveTag = cmpHdrV124 > 0 ? 'FUTURE' : 'PAST';
                   const liveLblShort = (AVAILABLE_MONTHS.find(m => m.key === liveMkHdrV124) || { label: liveMkHdrV124 }).label.split(' ')[0];
-                  const transMaxMkHdrV126 = isTransUsrHdr ? getTransferredMonthKeyForUserV124(u.id) : '';
-                  const visibleMonthsHdrV126 = (isTransUsrHdr && transMaxMkHdrV126)
-                    ? AVAILABLE_MONTHS.filter(m => compareMonthKeysV96(m.key, transMaxMkHdrV126) <= 0)
+                  const maxAllowedMkHdrV127 = getMaxAllowedMonthKeyForUserV127(u);
+                  const visibleMonthsHdrV126 = maxAllowedMkHdrV127
+                    ? AVAILABLE_MONTHS.filter(m => compareMonthKeysV96(m.key, maxAllowedMkHdrV127) <= 0)
                     : AVAILABLE_MONTHS;
+                  const hdrMonthTitleV127 = isNonLiveMkV124
+                    ? `Viewing ${nonLiveTag} month (${selectedMonthKey}) — Current live month is ${liveMkHdrV124}`
+                    : (u.role === 'agent'
+                      ? 'Switch month to view your performance history (Nov 2026 to current month)'
+                      : "Switch month to view past performance history or set up next month's targets & roster");
                   return `
-                    <div class="h-8 inline-flex items-center gap-1.5 ${isNonLiveMkV124 ? 'bg-amber-100 border-2 border-amber-400 ring-2 ring-amber-400/30' : 'bg-blue-50/90 border border-blue-200/90'} px-2.5 rounded-xl shrink-0" title="${isNonLiveMkV124 ? `Viewing ${nonLiveTag} month (${selectedMonthKey}) — Current live month is ${liveMkHdrV124}` : "Switch month to view past performance history or set up next month's targets & roster"}">
+                    <div class="h-8 inline-flex items-center gap-1.5 ${isNonLiveMkV124 ? 'bg-amber-100 border-2 border-amber-400 ring-2 ring-amber-400/30' : 'bg-blue-50/90 border border-blue-200/90'} px-2.5 rounded-xl shrink-0" title="${hdrMonthTitleV127}">
                       <i class="fa-regular fa-calendar-days ${isNonLiveMkV124 ? 'text-amber-700' : 'text-blue-600'} text-[11px]"></i>
                       <select onchange="changeSelectedMonth(this.value)" class="bg-transparent text-[11px] font-black ${isNonLiveMkV124 ? 'text-amber-950' : 'text-blue-900'} focus:outline-none cursor-pointer">
                         ${visibleMonthsHdrV126.map(m => `<option value="${m.key}" ${m.key === selectedMonthKey ? 'selected' : ''}>${m.label}</option>`).join('')}
@@ -12009,6 +12073,235 @@ function renderRankingAndComparison() {
       );
     }
 
+    // V128: Target Setup & IDs Clean Filter State & Fixed-Position Floating Action Menu Popover
+    window.agentsTabSearchQueryV128 = window.agentsTabSearchQueryV128 || '';
+    window.agentsTabTeamFilterV128 = window.agentsTabTeamFilterV128 || 'ALL';
+    window._openAgentActionMenuUidV128 = null;
+
+    window.setAgentsTabTeamFilterV128 = function(teamKey) {
+      window.closeAgentActionMenuV128();
+      window.agentsTabTeamFilterV128 = teamKey || 'ALL';
+      renderAppLayout();
+    };
+
+    window.filterAgentsTableInPlaceV128 = function(val) {
+      window.agentsTabSearchQueryV128 = String(val || '');
+      const q = window.agentsTabSearchQueryV128.trim().toLowerCase();
+      const rows = document.querySelectorAll('#agentsActiveTableBodyV128 tr[data-agent-search]');
+      let visCount = 0;
+      rows.forEach(tr => {
+        const hay = tr.getAttribute('data-agent-search') || '';
+        const match = !q || hay.includes(q);
+        tr.classList.toggle('hidden', !match);
+        if (match) visCount++;
+      });
+      const emptyTr = document.getElementById('agentsSearchEmptyRowV128');
+      if (emptyTr) emptyTr.classList.toggle('hidden', visCount > 0 || rows.length === 0);
+      const countBadge = document.getElementById('agentsVisibleCountBadgeV128');
+      if (countBadge) countBadge.textContent = `${visCount} / ${rows.length}`;
+    };
+
+    window.closeAgentActionMenuV128 = function() {
+      window._openAgentActionMenuUidV128 = null;
+      const el = document.getElementById('gbAgentActionMenuV128');
+      if (el) el.remove();
+    };
+
+    if (!window._gbAgentActionMenuListenersV128) {
+      window._gbAgentActionMenuListenersV128 = true;
+      document.addEventListener('click', (ev) => {
+        if (!window._openAgentActionMenuUidV128) return;
+        if (ev.target && ev.target.closest && (ev.target.closest('#gbAgentActionMenuV128') || ev.target.closest('[data-agent-action-trigger]'))) return;
+        window.closeAgentActionMenuV128();
+      });
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && window._openAgentActionMenuUidV128) {
+          window.closeAgentActionMenuV128();
+        }
+      });
+      window.addEventListener('resize', () => {
+        if (window._openAgentActionMenuUidV128) window.closeAgentActionMenuV128();
+      });
+    }
+
+    window.toggleAgentActionMenuV128 = function(uidRaw, btnEl, mode = 'ACTIVE', lastMkArg = '') {
+      const uid = String(uidRaw || '').trim();
+      const menuKey = `${mode}:${uid}`;
+      if (window._openAgentActionMenuUidV128 === menuKey) {
+        window.closeAgentActionMenuV128();
+        return;
+      }
+      window.closeAgentActionMenuV128();
+      if (!currentUser || !uid || !btnEl) return;
+
+      const u = currentUser;
+      const lookupMk = (mode === 'FORMER' && lastMkArg) ? lastMkArg : selectedMonthKey;
+      const usr = findAnyUserByIdV96(uid, lookupMk);
+      if (!usr) return;
+
+      const canEdit = canEditTargetUser(u, usr);
+      const canDel = canDeleteTargetUser(u, usr);
+      const canToggleAct = canToggleActiveTargetUser(u, usr);
+      const canToggleResign = window.canToggleResignTargetUser ? window.canToggleResignTargetUser(u, usr) : canToggleAct;
+      const isResigned = window.isUserAccountResigned ? window.isUserAccountResigned(usr) : false;
+      const isTransferred = window.isUserAccountTransferredV124 ? window.isUserAccountTransferredV124(usr) : false;
+      const isDeactivated = isUserAccountDeactivated(usr);
+      const isFloating = isPendingOrFloatingAgent(usr);
+      const assignableTeams = isFloating
+        ? getActiveChannelMeta().teams.filter(tn => isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(tn))
+        : [];
+
+      const safeUid = uid.replace(/'/g, "\\'");
+      let bodyItemsHtml = '';
+
+      if (mode === 'FORMER') {
+        const rm = lastMkArg || (isTransferred ? getTransferredMonthKeyForUserV124(uid) : getResignedMonthKeyForUserV96(uid)) || selectedMonthKey;
+        const rmLbl = (AVAILABLE_MONTHS.find(m => m.key === rm) || { label: rm }).label;
+        bodyItemsHtml += `
+          <button type="button" onclick="window.closeAgentActionMenuV128(); window.openResignedAgentHistoryV118('${safeUid}', '${rm}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors cursor-pointer">
+            <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-chart-column text-xs"></i></span>
+            <span>View Performance (${rmLbl})</span>
+          </button>
+        `;
+        if (canToggleResign) {
+          if (isTransferred) {
+            bodyItemsHtml += `
+              <button type="button" onclick="window.closeAgentActionMenuV128(); handleToggleUserTransferredStatusV124('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-cyan-800 hover:bg-cyan-50 flex items-center gap-2.5 transition-colors cursor-pointer">
+                <span class="w-7 h-7 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-rotate-left text-xs"></i></span>
+                <span>Revert Transfer & Restore Active</span>
+              </button>
+            `;
+          } else {
+            bodyItemsHtml += `
+              <button type="button" onclick="window.closeAgentActionMenuV128(); handleToggleUserResignedStatus('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-indigo-800 hover:bg-indigo-50 flex items-center gap-2.5 transition-colors cursor-pointer">
+                <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-rotate-left text-xs"></i></span>
+                <span>Undo Resign & Re-Activate ID</span>
+              </button>
+            `;
+          }
+        }
+        if (canDel) {
+          bodyItemsHtml += `
+            <div class="my-1 border-t border-slate-100"></div>
+            <button type="button" onclick="window.closeAgentActionMenuV128(); handleDeleteUser('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg bg-red-100 text-red-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-trash-can text-xs"></i></span>
+              <span>Delete ID Permanently</span>
+            </button>
+          `;
+        }
+      } else {
+        // Quick Assign Teams for Floating / Pending agents
+        if (assignableTeams.length > 0) {
+          bodyItemsHtml += `
+            <div class="px-2.5 py-2 mb-1 rounded-xl bg-purple-50/70 border border-purple-200/80">
+              <p class="text-[9px] font-black uppercase tracking-wider text-purple-700 mb-1.5"><i class="fa-solid fa-bolt mr-1"></i>Quick Assign to Team</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${assignableTeams.map(tn => `
+                  <button type="button" onclick="window.closeAgentActionMenuV128(); quickAssignAgentToTeam('${safeUid}', '${tn.replace(/'/g, "\\'")}')" class="px-2.5 py-1 ${getTeamBannerHeaderColor(tn)} hover:opacity-90 text-white rounded-lg font-extrabold text-[10px] shadow-2xs cursor-pointer">+ ${tn.replace('Team ', '')}</button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        if (canEdit) {
+          bodyItemsHtml += `
+            <button type="button" onclick="window.closeAgentActionMenuV128(); openUserModal('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-pen-to-square text-xs"></i></span>
+              <span>Edit Profile & Target</span>
+            </button>
+          `;
+        }
+        if (isSuperAdmin(u)) {
+          bodyItemsHtml += `
+            <button type="button" onclick="window.closeAgentActionMenuV128(); openUserRoleControlForId('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-slate-700 hover:bg-purple-50 hover:text-purple-700 flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-shield text-xs"></i></span>
+              <span>Manage Roles & Access</span>
+            </button>
+          `;
+        }
+        if (canEdit && usr.role === 'agent' && !isFloating) {
+          bodyItemsHtml += `
+            <button type="button" onclick="window.closeAgentActionMenuV128(); handleReleaseAgentToFloatingPool('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-minus text-xs"></i></span>
+              <span>Release to Floating Pool</span>
+            </button>
+          `;
+        }
+
+        if (canToggleAct || canToggleResign) {
+          bodyItemsHtml += `<div class="my-1 border-t border-slate-100"></div>`;
+        }
+        if (canToggleAct) {
+          bodyItemsHtml += `
+            <button type="button" onclick="window.closeAgentActionMenuV128(); handleToggleUserActiveStatus('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold ${isDeactivated ? 'text-emerald-700 hover:bg-emerald-50' : 'text-amber-800 hover:bg-amber-50'} flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg ${isDeactivated ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'} flex items-center justify-center shrink-0"><i class="fa-solid ${isDeactivated ? 'fa-user-check' : 'fa-user-slash'} text-xs"></i></span>
+              <span>${isDeactivated ? 'Activate Login ID' : 'Deactivate Login ID'}</span>
+            </button>
+          `;
+        }
+        if (canToggleResign) {
+          bodyItemsHtml += `
+            <button type="button" onclick="window.closeAgentActionMenuV128(); handleToggleUserTransferredStatusV124('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-cyan-800 hover:bg-cyan-50 flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-right-left text-xs"></i></span>
+              <span>Transfer (External View-Only)</span>
+            </button>
+            <button type="button" onclick="window.closeAgentActionMenuV128(); handleToggleUserResignedStatus('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold ${isResigned ? 'text-indigo-700 hover:bg-indigo-50' : 'text-slate-800 hover:bg-slate-100'} flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg ${isResigned ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-900 text-amber-300'} flex items-center justify-center shrink-0"><i class="fa-solid ${isResigned ? 'fa-rotate-left' : 'fa-door-open'} text-xs"></i></span>
+              <span>${isResigned ? 'Undo Resign & Activate' : 'Mark as Resigned'}</span>
+            </button>
+          `;
+        }
+        if (canDel) {
+          bodyItemsHtml += `
+            <div class="my-1 border-t border-slate-100"></div>
+            <button type="button" onclick="window.closeAgentActionMenuV128(); handleDeleteUser('${safeUid}')" class="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer">
+              <span class="w-7 h-7 rounded-lg bg-red-100 text-red-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-trash-can text-xs"></i></span>
+              <span>Delete ID Permanently</span>
+            </button>
+          `;
+        }
+      }
+
+      if (!bodyItemsHtml) return;
+
+      const menuDiv = document.createElement('div');
+      menuDiv.id = 'gbAgentActionMenuV128';
+      menuDiv.className = 'fixed z-[85] w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 modal-card-anim';
+      menuDiv.innerHTML = `
+        <div class="px-2.5 py-2 mb-1.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5">
+          ${renderUserAvatarHtml(usr, 'w-8 h-8 rounded-xl text-xs', 'bg-blue-100 text-blue-700', false)}
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-black text-slate-900 truncate">${usr.name}</p>
+            <p class="text-[10px] font-bold text-slate-500 truncate">ID: <span class="font-mono text-blue-600">${usr.id}</span> • ${usr.team}</p>
+          </div>
+          <button type="button" onclick="window.closeAgentActionMenuV128()" class="w-6 h-6 rounded-lg bg-slate-200/70 hover:bg-slate-300 text-slate-500 flex items-center justify-center shrink-0 cursor-pointer" title="Close">
+            <i class="fa-solid fa-xmark text-[10px]"></i>
+          </button>
+        </div>
+        <div class="space-y-0.5 max-h-[65vh] overflow-y-auto">${bodyItemsHtml}</div>
+      `;
+      document.body.appendChild(menuDiv);
+      window._openAgentActionMenuUidV128 = menuKey;
+
+      // Smart fixed viewport positioning (auto-flip upward if near bottom edge — NEVER clipped!)
+      const rect = btnEl.getBoundingClientRect();
+      const menuRect = menuDiv.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let leftPos = rect.right - menuRect.width;
+      if (leftPos < 12) leftPos = Math.min(vw - menuRect.width - 12, rect.left);
+      if (leftPos + menuRect.width > vw - 12) leftPos = vw - menuRect.width - 12;
+
+      let topPos = rect.bottom + 6;
+      if (topPos + menuRect.height > vh - 12) {
+        const upPos = rect.top - menuRect.height - 6;
+        topPos = upPos >= 12 ? upPos : Math.max(12, vh - menuRect.height - 12);
+      }
+      menuDiv.style.left = `${Math.round(leftPos)}px`;
+      menuDiv.style.top = `${Math.round(topPos)}px`;
+    };
+
     function renderManageAgents() {
       const u = currentUser;
       const allChannelUsers = getUsersForMonth(selectedMonthKey, false);
@@ -12088,7 +12381,6 @@ function renderRankingAndComparison() {
         const pinA = topPinnedRoleRank(a);
         const pinB = topPinnedRoleRank(b);
         if (pinA !== pinB) return pinA - pinB;
-        // If both are regular agents (pin === 3), show Online/On Break first, then Offline
         if (pinA === 3) {
           const stA = onlineStatusRank(a);
           const stB = onlineStatusRank(b);
@@ -12097,14 +12389,43 @@ function renderRankingAndComparison() {
         return 0;
       });
 
+      const chTeamsV128 = getActiveChannelMeta().teams || [];
+      const hasFloatingAnyV128 = allUsers.some(usr => isPendingOrFloatingAgent(usr));
+      let curTeamFilterV128 = window.agentsTabTeamFilterV128 || 'ALL';
+      if (curTeamFilterV128 !== 'ALL' && curTeamFilterV128 !== 'FLOATING_POOL' && !chTeamsV128.includes(curTeamFilterV128)) {
+        curTeamFilterV128 = 'ALL';
+        window.agentsTabTeamFilterV128 = 'ALL';
+      }
+      const teamScopedUsersV128 = curTeamFilterV128 === 'ALL'
+        ? allUsers
+        : (curTeamFilterV128 === 'FLOATING_POOL'
+          ? allUsers.filter(usr => isPendingOrFloatingAgent(usr))
+          : allUsers.filter(usr => normalizeTeamNameAlias(usr.team) === curTeamFilterV128));
+
+      const searchQueryV128 = String(window.agentsTabSearchQueryV128 || '').trim();
+      const searchLowV128 = searchQueryV128.toLowerCase();
+      const visibleUsersCountInitV128 = teamScopedUsersV128.filter(usr => {
+        if (!searchLowV128) return true;
+        return `${usr.id} ${usr.name} ${usr.team} ${usr.grade} ${usr.role}`.toLowerCase().includes(searchLowV128);
+      }).length;
+      const onlineCountInViewV128 = teamScopedUsersV128.filter(usr => {
+        const st = getUserOnlineStatus(usr.id);
+        return !isUserAccountDeactivated(usr) && (st === 'Online' || st === 'On Break');
+      }).length;
+
       const monthLabel = (AVAILABLE_MONTHS.find(m => m.key === selectedMonthKey) || {label: selectedMonthKey}).label;
+      const canManageUsers = hasFeatureAccess(u, 'feat_manage_users');
 
       return `
-        <div class="space-y-6">
-          <div class="card-dynamic p-5 bg-white border border-slate-200/90 shadow-xs space-y-3.5">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-              <div>
+        <div class="space-y-5">
+          <!-- Clean 2-Row Organized Header & Filter Toolbar -->
+          <div class="card-dynamic p-4 sm:p-5 bg-white border border-slate-200/90 shadow-xs space-y-3.5">
+            <!-- Row 1: Title + Master Control Buttons (Preserves V58 & V59 injection hooks!) -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-2.5">
                 <h2 class="text-lg font-black text-slate-900"><i class="fa-solid fa-sliders text-blue-600 mr-2"></i>Target Setup & IDs (${monthLabel})</h2>
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-black text-slate-700" id="agentsVisibleCountBadgeV128">${visibleUsersCountInitV128} / ${teamScopedUsersV128.length}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-black text-emerald-700"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1"></span>${onlineCountInViewV128} Online</span>
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0">
                 ${isSuperAdmin(u) ? `
@@ -12122,7 +12443,7 @@ function renderRankingAndComparison() {
                   <i class="fa-solid fa-gift"></i> Product Incentives
                 </button>
                 ` : ''}
-                ${hasFeatureAccess(u, 'feat_manage_users') ? `
+                ${canManageUsers ? `
                 <button onclick="openUserModal()" class="h-9 px-4 tab-active text-white rounded-xl text-xs font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
                   <i class="fa-solid fa-user-plus"></i> Create New ID
                 </button>
@@ -12134,106 +12455,163 @@ function renderRankingAndComparison() {
                 ` : ''}
               </div>
             </div>
+
+            <!-- Row 2: Instant Search & Team Filter Pills -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/90 self-start">
+                <button type="button" onclick="window.setAgentsTabTeamFilterV128('ALL')" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${curTeamFilterV128 === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
+                  All (${allUsers.length})
+                </button>
+                ${chTeamsV128.map(tn => {
+                  const cnt = allUsers.filter(x => normalizeTeamNameAlias(x.team) === tn).length;
+                  return `<button type="button" onclick="window.setAgentsTabTeamFilterV128('${tn.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${curTeamFilterV128 === tn ? getTeamBannerHeaderColor(tn) + ' text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">${tn} (${cnt})</button>`;
+                }).join('')}
+                ${hasFloatingAnyV128 ? `
+                <button type="button" onclick="window.setAgentsTabTeamFilterV128('FLOATING_POOL')" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${curTeamFilterV128 === 'FLOATING_POOL' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-700 hover:bg-white/80'}">
+                  Floating / Pending (${allUsers.filter(x => isPendingOrFloatingAgent(x)).length})
+                </button>
+                ` : ''}
+              </div>
+
+              <div class="relative w-full sm:w-64 shrink-0">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input
+                  type="text"
+                  id="agentsTabSearchInputV128"
+                  value="${searchQueryV128.replace(/"/g, '&quot;')}"
+                  oninput="window.filterAgentsTableInPlaceV128(this.value)"
+                  placeholder="Search by Name or Emp ID..."
+                  class="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+              </div>
+            </div>
           </div>
 
-          <div class="card-dynamic overflow-hidden overflow-x-auto">
-            <table class="w-full text-left text-xs whitespace-nowrap">
-              <thead class="table-header-light uppercase font-extrabold">
-                <tr>
-                  <th class="p-3.5">Emp ID</th>
-                  <th class="p-3.5">Name</th>
-                  <th class="p-3.5">Live Status</th>
-                  <th class="p-3.5">Role</th>
-                  <th class="p-3.5">Team</th>
-                  <th class="p-3.5">Grade (${selectedMonthKey})</th>
-                  ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3.5">Password</th>` : ''}
-                  <th class="p-3.5">Base Target (${selectedMonthKey})</th>
-                  <th class="p-3.5">Working Target (+5%)</th>
-                  ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3.5 text-right">Actions</th>` : ''}
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 font-semibold">
-                ${allUsers.map(usr => {
-                  const roleBadge = usr.role === 'admin'
-                    ? 'bg-purple-100 text-purple-800'
-                    : (usr.role === 'supervisor' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700');
-                  const displayGrade = usr.role === 'admin'
-                    ? (usr.grade && usr.grade !== 'TL' ? `TL (${usr.grade})` : 'TL')
-                    : (usr.role === 'supervisor' ? 'Supervisor' : (usr.grade || 'A'));
-                  const canEdit = canEditTargetUser(u, usr);
-                  const canDel = canDeleteTargetUser(u, usr);
-                  const canToggleAct = canToggleActiveTargetUser(u, usr);
-                  const canToggleResign = window.canToggleResignTargetUser ? window.canToggleResignTargetUser(u, usr) : canToggleAct;
-                  const isResigned = window.isUserAccountResigned ? window.isUserAccountResigned(usr) : false;
-                  const isDeactivated = isUserAccountDeactivated(usr);
-                  const canSeePass = canViewTargetPassword(u, usr);
-                  const isPassRevealed = revealedPasswordUserIds.has(String(usr.id));
-
-                  return `
-                  <tr class="${isResigned ? 'bg-amber-50/40 opacity-85' : (isDeactivated ? 'bg-rose-50/50 opacity-75' : 'hover:bg-slate-50')}">
-                    <td class="p-3.5 font-black ${isDeactivated ? 'text-rose-600 line-through' : 'text-blue-600'}">${usr.id}</td>
-                    <td class="p-3.5 font-extrabold text-slate-900">
-                      <div class="flex items-center gap-2.5">
-                        ${renderUserAvatarHtml(usr, 'w-8 h-8 rounded-xl text-xs', isDeactivated ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700', String(usr.id) === String(u.id) || hasFeatureAccess(u, 'feat_manage_users'))}
-                        <div>
-                          <span>${usr.name}</span>
-                          ${isResigned ? `<span class="ml-1.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-slate-900 text-amber-300 border border-amber-400/50">🚪 Resigned</span>` : ''}
-                          ${isDeactivated ? `<span class="ml-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-600 text-white">Deactivated</span>` : ''}
-                        </div>
-                      </div>
-                    </td>
-                    <td class="p-3.5">${isResigned
-                      ? `<div class="inline-flex flex-wrap items-center gap-1"><span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-slate-900 text-amber-300"><i class="fa-solid fa-user-slash text-[9px]"></i>Resigned</span>${(() => { const rm = getResignedMonthKeyForUserV96(usr.id); const rmLbl = (AVAILABLE_MONTHS.find(m => m.key === rm) || { label: rm }).label; return rm ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-900" title="Preserved in ${rmLbl}, auto-excluded from next month onwards">Last: ${rmLbl}</span>` : ''; })()}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-700">ID Deactivated</span></div>`
-                      : (isDeactivated ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700"><i class="fa-solid fa-ban text-[9px]"></i>Deactivated</span>` : renderOnlineStatusBadge(usr.id))}</td>
-                    <td class="p-3.5 uppercase"><span class="px-2 py-0.5 rounded text-[10px] font-black ${roleBadge}">${usr.role}</span></td>
-                    <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-[10px] font-black ${getTeamBadgeClasses(usr.team)}">${usr.team}</span></td>
-                    <td class="p-3.5 font-black ${usr.role === 'admin' ? 'text-purple-700' : (usr.role === 'supervisor' ? 'text-indigo-700' : 'text-slate-900')}">${displayGrade}</td>
-                    ${hasFeatureAccess(u, 'feat_manage_users') ? `<td class="p-3.5 font-mono text-slate-600">
-                      ${canSeePass ? `
-                        <div class="inline-flex items-center gap-2">
-                          <span class="font-bold tracking-wider ${isPassRevealed ? 'text-slate-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200' : 'text-slate-400'}">${isPassRevealed ? usr.pass : '••••••'}</span>
-                          <button type="button" onclick="toggleRevealUserPassword('${usr.id}')" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-600 text-slate-600 hover:text-white text-[10px] font-sans font-extrabold transition-colors">
-                            <i class="fa-regular ${isPassRevealed ? 'fa-eye-slash' : 'fa-eye'} mr-1"></i>${isPassRevealed ? 'Hide' : 'Show'}
-                          </button>
-                        </div>
-                      ` : '<span class="px-2 py-0.5 bg-slate-100 text-slate-400 rounded text-[10px] font-sans font-bold"><i class="fa-solid fa-lock mr-1"></i>Protected</span>'}
-                    </td>` : ''}
-                    <td class="p-3.5 font-bold">৳${Number(usr.baseTarget || 0).toLocaleString()}${(() => {
-                      if (activeChannel !== 'ALL_CHANNELS' || usr.role === 'supervisor' || Number(usr.baseTarget || 0) <= 0 || !isPendingOrFloatingAgent(usr)) return '';
-                      const isWaScale = usr.channel === 'WHATSAPP' || getChannelForTeam(usr.team) === 'WHATSAPP' || [1696589, 1576609, 1476810, 1377011, 1277213, 498997].includes(Number(usr.baseTarget));
-                      return isWaScale
-                        ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">🟢 WA Scale</span>'
-                        : ' <span class="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-black uppercase">🔵 FB Scale</span>';
-                    })()}</td>
-                    <td class="p-3.5 font-extrabold text-emerald-600">৳${calcWorkingTargetFromBase(usr.baseTarget, usr.team).toLocaleString()}</td>
-                    ${hasFeatureAccess(u, 'feat_manage_users') ? `
-                    <td class="p-3.5 text-right space-x-1">
-                      ${isPendingOrFloatingAgent(usr) ? getActiveChannelMeta().teams.filter(tn => isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(tn)).map(tn => `
-                        <button onclick="quickAssignAgentToTeam('${usr.id}', '${tn}')" class="px-2.5 py-1.5 ${getTeamBannerHeaderColor(tn)} hover:opacity-90 text-white rounded-lg font-extrabold text-[10px] shadow-xs" title="Assign ${usr.name} to ${tn}">+ ${tn.replace('Team ', '')}</button>
-                      `).join('') : ''}
-                      ${isSuperAdmin(u) ? `<button onclick="openUserRoleControlForId('${usr.id}')" class="px-2.5 py-1.5 bg-purple-50 text-purple-700 rounded-lg font-extrabold hover:bg-purple-100" title="Manage Features & Permissions for ${usr.name}"><i class="fa-solid fa-user-shield mr-1"></i>Roles</button>` : ''}
-                      ${canEdit ? `<button onclick="openUserModal('${usr.id}')" class="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg font-extrabold hover:bg-blue-100"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button>` : `<span class="px-2.5 py-1 text-[10px] font-bold text-slate-400 bg-slate-100 rounded-lg"><i class="fa-solid fa-lock mr-1"></i>Protected</span>`}
-                      ${(canEdit && usr.role === 'agent' && !isPendingOrFloatingAgent(usr)) ? `<button onclick="handleReleaseAgentToFloatingPool('${usr.id}')" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 rounded-lg font-extrabold text-[10px] transition-colors cursor-pointer" title="Release ${usr.name} from ${usr.team} to Unassigned/Floating Pool"><i class="fa-solid fa-user-minus mr-1"></i>Release</button>` : ''}
-                      ${canToggleAct ? `
-                        <button onclick="handleToggleUserActiveStatus('${usr.id}')" class="px-3 py-1.5 ${isDeactivated ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs' : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'} rounded-lg font-extrabold transition-colors cursor-pointer" title="${isDeactivated ? 'Activate Login ID' : 'Deactivate Login ID'}">
-                          <i class="fa-solid ${isDeactivated ? 'fa-user-check' : 'fa-user-slash'} mr-1"></i>${isDeactivated ? 'Activate' : 'Deactivate'}
-                        </button>
-                      ` : ''}
-                      ${canToggleResign ? `
-                        <button onclick="handleToggleUserTransferredStatusV124('${usr.id}')" class="px-2.5 py-1.5 bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-600 hover:text-white rounded-lg font-extrabold transition-colors cursor-pointer" title="Transfer ${usr.name} to an External Team (e.g. EST Team) — Keeps View-Only History Login, removes from next month">
-                          <i class="fa-solid fa-right-left mr-1"></i>Transfer
-                        </button>
-                        <button onclick="handleToggleUserResignedStatus('${usr.id}')" class="px-3 py-1.5 ${isResigned ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs' : 'bg-slate-900 text-amber-300 hover:bg-slate-800 border border-slate-700 shadow-2xs'} rounded-lg font-extrabold transition-colors cursor-pointer" title="${isResigned ? 'Undo Resign & Re-Activate ID' : 'Mark as Resigned & Auto-Deactivate ID (Hides from Missing Reports, keeps full team target & sales)'}">
-                          <i class="fa-solid ${isResigned ? 'fa-rotate-left' : 'fa-door-open'} mr-1"></i>${isResigned ? 'Undo Resign' : 'Resign'}
-                        </button>
-                      ` : ''}
-                      ${canDel ? `<button onclick="handleDeleteUser('${usr.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg font-extrabold hover:bg-red-100" title="Nazim Master Delete"><i class="fa-solid fa-trash-can mr-1"></i>Delete</button>` : ''}
-                    </td>
-                    ` : ''}
+          <!-- Active Staff Table: Compact 6-Column Zero-Scroll Design -->
+          <div class="card-dynamic overflow-hidden">
+            <div class="overflow-x-auto max-h-[68vh]" onscroll="if(window._openAgentActionMenuUidV128) window.closeAgentActionMenuV128();">
+              <table class="w-full text-left text-xs">
+                <thead class="table-header-light uppercase font-extrabold sticky top-0 z-10 bg-slate-50 shadow-2xs">
+                  <tr>
+                    <th class="px-4 py-3">Member & Status</th>
+                    <th class="px-3.5 py-3">Team</th>
+                    <th class="px-3 py-3 text-center">Grade</th>
+                    <th class="px-3.5 py-3">Target (${selectedMonthKey})</th>
+                    ${canManageUsers ? `<th class="px-3.5 py-3">Password</th>` : ''}
+                    ${canManageUsers ? `<th class="px-4 py-3 text-right">Action</th>` : ''}
                   </tr>
-                `}).join('')}
-              </tbody>
-            </table>
+                </thead>
+                <tbody id="agentsActiveTableBodyV128" class="divide-y divide-slate-100 font-semibold">
+                  ${teamScopedUsersV128.map(usr => {
+                    const displayGrade = usr.role === 'admin'
+                      ? (usr.grade && usr.grade !== 'TL' ? `TL (${usr.grade})` : 'TL')
+                      : (usr.role === 'supervisor' ? 'Supervisor' : (usr.grade || 'A'));
+                    const canEdit = canEditTargetUser(u, usr);
+                    const canDel = canDeleteTargetUser(u, usr);
+                    const canToggleAct = canToggleActiveTargetUser(u, usr);
+                    const canToggleResign = window.canToggleResignTargetUser ? window.canToggleResignTargetUser(u, usr) : canToggleAct;
+                    const isDeactivated = isUserAccountDeactivated(usr);
+                    const isFloating = isPendingOrFloatingAgent(usr);
+                    const canSeePass = canViewTargetPassword(u, usr);
+                    const isPassRevealed = revealedPasswordUserIds.has(String(usr.id));
+                    const assignableForRow = isFloating
+                      ? chTeamsV128.filter(tn => isSuperAdmin(u) || normalizeTeamNameAlias(u.team) === normalizeTeamNameAlias(tn))
+                      : [];
+                    const hasAnyRowAction = Boolean(canEdit || isSuperAdmin(u) || canToggleAct || canToggleResign || canDel || assignableForRow.length > 0);
+                    const searchHay = `${usr.id} ${usr.name} ${usr.team} ${usr.grade} ${usr.role}`.toLowerCase().replace(/"/g, '');
+                    const isHiddenBySearch = Boolean(searchLowV128 && !searchHay.includes(searchLowV128));
+                    const baseVal = Number(usr.baseTarget || 0);
+                    const workVal = calcWorkingTargetFromBase(baseVal, usr.team);
+
+                    return `
+                    <tr data-agent-search="${searchHay}" class="${isHiddenBySearch ? 'hidden ' : ''}${isDeactivated ? 'bg-rose-50/50 opacity-80' : 'hover:bg-slate-50/90'} transition-colors">
+                      <!-- 1. Member (Avatar + Name + ID + Role + Live Status) -->
+                      <td class="px-4 py-3">
+                        <div class="flex items-center gap-3 min-w-[215px]">
+                          ${renderUserAvatarHtml(usr, 'w-9 h-9 rounded-xl text-xs', isDeactivated ? 'bg-rose-100 text-rose-700' : (usr.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'), String(usr.id) === String(u.id) || canManageUsers)}
+                          <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="font-extrabold text-slate-900 truncate max-w-[190px]">${usr.name}</span>
+                              <span class="font-mono text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-100 ${isDeactivated ? 'text-rose-600 line-through' : 'text-blue-700'}">${usr.id}</span>
+                              ${usr.role === 'admin' ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-purple-100 text-purple-800">TL</span>` : ''}
+                              ${usr.role === 'supervisor' ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-indigo-100 text-indigo-800">Supervisor</span>` : ''}
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                              ${isDeactivated
+                                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700"><i class="fa-solid fa-ban text-[9px]"></i>Deactivated</span>`
+                                : renderOnlineStatusBadge(usr.id)}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <!-- 2. Team -->
+                      <td class="px-3.5 py-3 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-black ${getTeamBadgeClasses(usr.team)}">${usr.team}</span>
+                        ${isFloating ? `<span class="block text-[9px] font-extrabold text-purple-600 mt-1">Unassigned Pool</span>` : ''}
+                      </td>
+
+                      <!-- 3. Grade -->
+                      <td class="px-3 py-3 text-center whitespace-nowrap">
+                        <span class="inline-flex items-center justify-center min-w-[38px] px-2 py-1 rounded-lg text-[11px] font-black ${usr.role === 'admin' ? 'bg-purple-50 text-purple-700 border border-purple-200' : (usr.role === 'supervisor' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : (displayGrade === 'Pending' ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-900'))}">${displayGrade}</span>
+                      </td>
+
+                      <!-- 4. Stacked Base Target & Working (+5%) Target -->
+                      <td class="px-3.5 py-3 whitespace-nowrap">
+                        <div class="font-extrabold text-slate-900">
+                          ৳${baseVal.toLocaleString()}${(() => {
+                            if (activeChannel !== 'ALL_CHANNELS' || usr.role === 'supervisor' || baseVal <= 0 || !isFloating) return '';
+                            const isWaScale = usr.channel === 'WHATSAPP' || getChannelForTeam(usr.team) === 'WHATSAPP' || [1696589, 1576609, 1476810, 1377011, 1277213, 498997].includes(baseVal);
+                            return isWaScale
+                              ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">WA</span>'
+                              : ' <span class="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-black uppercase">FB</span>';
+                          })()}
+                        </div>
+                        <div class="text-[10px] font-extrabold text-emerald-600 mt-0.5">+5%: ৳${workVal.toLocaleString()}</div>
+                      </td>
+
+                      <!-- 5. Password (Compact) -->
+                      ${canManageUsers ? `
+                      <td class="px-3.5 py-3 font-mono whitespace-nowrap">
+                        ${canSeePass ? `
+                          <div class="inline-flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold tracking-wider ${isPassRevealed ? 'text-slate-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200' : 'text-slate-400'}">${isPassRevealed ? usr.pass : '••••••'}</span>
+                            <button type="button" onclick="toggleRevealUserPassword('${usr.id}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-blue-600 text-slate-600 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer" title="${isPassRevealed ? 'Hide Password' : 'Show Password'}">
+                              <i class="fa-regular ${isPassRevealed ? 'fa-eye-slash' : 'fa-eye'} text-[11px]"></i>
+                            </button>
+                          </div>
+                        ` : '<span class="px-2 py-0.5 bg-slate-100 text-slate-400 rounded text-[10px] font-sans font-bold"><i class="fa-solid fa-lock mr-1"></i>Protected</span>'}
+                      </td>
+                      ` : ''}
+
+                      <!-- 6. Clean Single Action Dropdown Trigger (Always Visible, Zero Scroll!) -->
+                      ${canManageUsers ? `
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        ${hasAnyRowAction ? `
+                          <button
+                            type="button"
+                            data-agent-action-trigger="1"
+                            onclick="event.stopPropagation(); window.toggleAgentActionMenuV128('${usr.id}', this, 'ACTIVE')"
+                            class="px-3 py-1.5 bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white border border-slate-200 hover:border-blue-600 rounded-xl font-extrabold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                            title="Open actions for ${usr.name} (${usr.id})"
+                          >
+                            <i class="fa-solid fa-ellipsis-vertical text-[11px]"></i>
+                            <span>Actions</span>
+                            <i class="fa-solid fa-chevron-down text-[9px] opacity-75"></i>
+                          </button>
+                        ` : `<span class="px-2.5 py-1 text-[10px] font-bold text-slate-400 bg-slate-100 rounded-lg"><i class="fa-solid fa-lock mr-1"></i>Protected</span>`}
+                      </td>
+                      ` : ''}
+                    </tr>
+                  `}).join('')}
+                  <tr id="agentsSearchEmptyRowV128" class="${visibleUsersCountInitV128 > 0 || teamScopedUsersV128.length === 0 ? 'hidden' : ''}">
+                    <td colspan="${canManageUsers ? 6 : 4}" class="p-8 text-center text-slate-400 font-bold">
+                      No matching member found for your search.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           ${resignedStaffListV118.length > 0 ? `
@@ -12245,24 +12623,22 @@ function renderRankingAndComparison() {
                 </span>
                 <div>
                   <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Resigned & Transferred / Former Staff (${resignedStaffListV118.length})</h3>
-                  <p class="text-[10px] font-bold text-slate-300">Preserved 100% in their Last Working Month • Auto-excluded from the next month's targets, rosters & Google Sheets. Transferred staff keep Read-Only History login.</p>
+                  <p class="text-[10px] font-bold text-slate-300">Preserved 100% in their Last Working Month • Auto-excluded from next month's targets, rosters & Google Sheets.</p>
                 </div>
               </div>
               <span class="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-extrabold text-amber-200">
                 Always Accessible From Any Month
               </span>
             </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs whitespace-nowrap">
+            <div class="overflow-x-auto" onscroll="if(window._openAgentActionMenuUidV128) window.closeAgentActionMenuV128();">
+              <table class="w-full text-left text-xs">
                 <thead class="table-header-light uppercase font-extrabold">
                   <tr>
-                    <th class="p-3">Emp ID</th>
-                    <th class="p-3">Name & Status</th>
-                    <th class="p-3">Previous Team</th>
-                    <th class="p-3">Last Working Month</th>
-                    <th class="p-3">Grade / Base Target</th>
-                    <th class="p-3">Status Details</th>
-                    ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3 text-right">Actions</th>` : ''}
+                    <th class="px-4 py-3">Member & Status</th>
+                    <th class="px-3.5 py-3">Team & Last Month</th>
+                    <th class="px-3.5 py-3">Grade & Target</th>
+                    <th class="px-3.5 py-3">Status Details</th>
+                    ${canManageUsers ? `<th class="px-4 py-3 text-right">Action</th>` : ''}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 font-semibold">
@@ -12272,52 +12648,52 @@ function renderRankingAndComparison() {
                     const isTransItem = item.kind === 'TRANSFERRED';
                     const rm = item.resMk || selectedMonthKey;
                     const rmLbl = (AVAILABLE_MONTHS.find(m => m.key === rm) || { label: rm }).label;
-                    const canToggleResignR = window.canToggleResignTargetUser ? window.canToggleResignTargetUser(u, ru) : canToggleActiveTargetUser(u, ru);
-                    const canDelR = canDeleteTargetUser(u, ru);
                     const statusDateStr = isTransItem ? rInfo.transferredDate : rInfo.resignedDate;
                     return `
                       <tr class="${isTransItem ? 'bg-cyan-50/30 hover:bg-cyan-50/60' : 'bg-amber-50/30 hover:bg-amber-50/60'}">
-                        <td class="p-3 font-mono font-black ${isTransItem ? 'text-cyan-700' : 'text-rose-600 line-through'}">${ru.id}</td>
-                        <td class="p-3 font-extrabold text-slate-900">
-                          <div class="flex items-center gap-2">
-                            ${renderUserAvatarHtml(ru, 'w-7 h-7 rounded-lg text-[11px]', isTransItem ? 'bg-cyan-100 text-cyan-800' : 'bg-rose-100 text-rose-700', false)}
-                            <span>${ru.name}</span>
-                            ${isTransItem
-                              ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-cyan-100 text-cyan-900 border border-cyan-300">🔄 Transferred${rInfo.destinationTeam ? ` • ${rInfo.destinationTeam}` : ''}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800" title="Can log in to view previous performance in Read-Only mode">History Login</span>`
-                              : `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-900 text-amber-300">Resigned</span>`}
+                        <td class="px-4 py-3">
+                          <div class="flex items-center gap-2.5">
+                            ${renderUserAvatarHtml(ru, 'w-8 h-8 rounded-xl text-xs', isTransItem ? 'bg-cyan-100 text-cyan-800' : 'bg-rose-100 text-rose-700', false)}
+                            <div>
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-extrabold text-slate-900">${ru.name}</span>
+                                <span class="font-mono text-[10px] font-black ${isTransItem ? 'text-cyan-700' : 'text-rose-600 line-through'}">${ru.id}</span>
+                              </div>
+                              <div class="mt-0.5 flex flex-wrap items-center gap-1">
+                                ${isTransItem
+                                  ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-cyan-100 text-cyan-900 border border-cyan-300">Transferred${rInfo.destinationTeam ? ` • ${rInfo.destinationTeam}` : ''}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800">History Login</span>`
+                                  : `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-900 text-amber-300">Resigned</span>`}
+                              </div>
+                            </div>
                           </div>
                         </td>
-                        <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(ru.team)}">${ru.team}</span></td>
-                        <td class="p-3">
-                          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${isTransItem ? 'bg-cyan-100 text-cyan-900' : 'bg-amber-100 text-amber-900'}">
-                            <i class="fa-regular fa-calendar-check mr-1"></i>${rmLbl}
-                          </span>
+                        <td class="px-3.5 py-3 whitespace-nowrap">
+                          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(ru.team)}">${ru.team}</span>
+                          <div class="mt-1">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isTransItem ? 'bg-cyan-100 text-cyan-900' : 'bg-amber-100 text-amber-900'}">
+                              <i class="fa-regular fa-calendar-check mr-1"></i>Last: ${rmLbl}
+                            </span>
+                          </div>
                         </td>
-                        <td class="p-3 font-bold text-slate-700">
+                        <td class="px-3.5 py-3 whitespace-nowrap font-bold text-slate-700">
                           <span class="font-black text-slate-900">${ru.grade || 'A'}</span> • ৳${(Number(ru.baseTarget) || 0).toLocaleString()}
                         </td>
-                        <td class="p-3 text-[11px] font-bold text-slate-500">
-                          ${statusDateStr ? cleanDisplayDate(statusDateStr) : '-'} ${rInfo.markedBy ? `<span class="text-slate-400">by ${rInfo.markedBy}</span>` : ''}
+                        <td class="px-3.5 py-3 whitespace-nowrap text-[11px] font-bold text-slate-500">
+                          ${statusDateStr ? cleanDisplayDate(statusDateStr) : '-'} ${rInfo.markedBy ? `<span class="block text-[10px] text-slate-400">by ${rInfo.markedBy}</span>` : ''}
                         </td>
-                        ${hasFeatureAccess(u, 'feat_manage_users') ? `
-                        <td class="p-3 text-right space-x-1">
-                          <button type="button" onclick="window.openResignedAgentHistoryV118('${ru.id}', '${rm}')" class="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-extrabold cursor-pointer" title="View ${ru.name}'s complete performance in ${rmLbl}">
-                            <i class="fa-solid fa-chart-column mr-1"></i>View ${rm}
+                        ${canManageUsers ? `
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            data-agent-action-trigger="1"
+                            onclick="event.stopPropagation(); window.toggleAgentActionMenuV128('${ru.id}', this, 'FORMER', '${rm}')"
+                            class="px-3 py-1.5 bg-white hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 hover:border-slate-900 rounded-xl font-extrabold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                            title="Open actions for ${ru.name} (${ru.id})"
+                          >
+                            <i class="fa-solid fa-ellipsis-vertical text-[11px]"></i>
+                            <span>Actions</span>
+                            <i class="fa-solid fa-chevron-down text-[9px] opacity-75"></i>
                           </button>
-                          ${canToggleResignR ? (isTransItem ? `
-                          <button type="button" onclick="handleToggleUserTransferredStatusV124('${ru.id}')" class="px-3 py-1.5 bg-cyan-600 text-white hover:bg-cyan-700 rounded-lg font-extrabold shadow-xs cursor-pointer" title="Revert External Transfer & Restore ${ru.name}">
-                            <i class="fa-solid fa-rotate-left mr-1"></i>Revert Transfer
-                          </button>
-                          ` : `
-                          <button type="button" onclick="handleToggleUserResignedStatus('${ru.id}')" class="px-3 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg font-extrabold shadow-xs cursor-pointer" title="Undo Resignation & Re-Activate ${ru.name}">
-                            <i class="fa-solid fa-rotate-left mr-1"></i>Undo Resign
-                          </button>
-                          `) : ''}
-                          ${canDelR ? `
-                          <button type="button" onclick="handleDeleteUser('${ru.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg font-extrabold cursor-pointer" title="Nazim Master Delete">
-                            <i class="fa-solid fa-trash-can mr-1"></i>Delete
-                          </button>
-                          ` : ''}
                         </td>
                         ` : ''}
                       </tr>
@@ -12365,16 +12741,14 @@ function renderRankingAndComparison() {
                     </div>
                   </div>
                   <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs whitespace-nowrap">
+                    <table class="w-full text-left text-xs">
                       <thead class="table-header-light uppercase font-extrabold">
                         <tr>
-                          <th class="p-3">Emp ID</th>
-                          <th class="p-3">Name</th>
-                          <th class="p-3">Active From</th>
-                          <th class="p-3">Team</th>
-                          <th class="p-3">Grade</th>
-                          <th class="p-3">Base Target</th>
-                          ${hasFeatureAccess(u, 'feat_manage_users') ? `<th class="p-3 text-right">Actions</th>` : ''}
+                          <th class="px-4 py-3">Member</th>
+                          <th class="px-3.5 py-3">Active From</th>
+                          <th class="px-3.5 py-3">Team</th>
+                          <th class="px-3.5 py-3">Grade & Target</th>
+                          ${canManageUsers ? `<th class="px-4 py-3 text-right">Action</th>` : ''}
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100 font-semibold">
@@ -12384,14 +12758,15 @@ function renderRankingAndComparison() {
                           const canDelS = canDeleteTargetUser(u, su);
                           return `
                             <tr class="hover:bg-indigo-50/40">
-                              <td class="p-3 font-mono font-black text-indigo-700">${su.id}</td>
-                              <td class="p-3 font-extrabold text-slate-900">${su.name}</td>
-                              <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-800"><i class="fa-regular fa-calendar mr-1"></i>${item.joinLabel}</span></td>
-                              <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(su.team)}">${su.team}</span></td>
-                              <td class="p-3 font-black text-slate-700">${su.grade}</td>
-                              <td class="p-3 font-extrabold text-slate-800">৳${(Number(su.baseTarget) || 0).toLocaleString()}</td>
-                              ${hasFeatureAccess(u, 'feat_manage_users') ? `
-                              <td class="p-3 text-right space-x-1">
+                              <td class="px-4 py-3">
+                                <span class="font-extrabold text-slate-900">${su.name}</span>
+                                <span class="ml-1.5 font-mono text-[10px] font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">${su.id}</span>
+                              </td>
+                              <td class="px-3.5 py-3 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-800"><i class="fa-regular fa-calendar mr-1"></i>${item.joinLabel}</span></td>
+                              <td class="px-3.5 py-3 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(su.team)}">${su.team}</span></td>
+                              <td class="px-3.5 py-3 whitespace-nowrap font-extrabold text-slate-800">${su.grade} • ৳${(Number(su.baseTarget) || 0).toLocaleString()}</td>
+                              ${canManageUsers ? `
+                              <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                                 ${canEditS ? `<button type="button" onclick="openScheduledUserInMonthV107('${su.id}', '${item.joinMk}')" class="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg font-extrabold hover:bg-indigo-100 cursor-pointer"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit (${item.joinMk})</button>` : ''}
                                 ${canDelS ? `<button type="button" onclick="handleDeleteUser('${su.id}')" class="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg font-extrabold hover:bg-red-100 cursor-pointer"><i class="fa-solid fa-trash-can mr-1"></i>Delete</button>` : ''}
                               </td>
@@ -17025,7 +17400,7 @@ function renderChatHubView() {
 
     window.openResignedAgentHistoryV118 = function(uid, lastMk) {
       if (!uid) return;
-      const targetMk = (lastMk && parseMonthKeyNumV96(lastMk) >= 202610) ? lastMk : selectedMonthKey;
+      const targetMk = (lastMk && parseMonthKeyNumV96(lastMk) >= 202611) ? lastMk : selectedMonthKey;
       selectedMonthKey = targetMk;
       localStorage.setItem('gb_selected_month', targetMk);
       monthlyPerfTeamScope = 'ALL';
@@ -21514,7 +21889,7 @@ function renderChatHubView() {
         const defaultLastWorkingMk = isViewingFutureMonth ? activePortalMk : selectedMonthKey;
         const prevMkOpt = getPreviousMonthKeyV96(defaultLastWorkingMk);
         const candidateResignMonths = Array.from(new Set([defaultLastWorkingMk, selectedMonthKey, activePortalMk, prevMkOpt]))
-          .filter(mk => mk && parseMonthKeyNumV96(mk) >= 202610)
+          .filter(mk => mk && parseMonthKeyNumV96(mk) >= 202611)
           .sort((a, b) => compareMonthKeysV96(a, b));
         const resignMonthSelectHtml = candidateResignMonths.map(mk => {
           const mObj = AVAILABLE_MONTHS.find(m => m.key === mk);
@@ -21667,7 +22042,7 @@ function renderChatHubView() {
               ? getNextMonthKeyV96(chosenResignMk)
               : (prevSavedResignMk ? getNextMonthKeyV96(prevSavedResignMk) : selectedMonthKey);
             const monthsToRebuildV123 = Array.from(new Set([resignMonthToRefresh, nextMonthToRefresh].filter(mk =>
-              mk && parseMonthKeyNumV96(mk) >= 202610
+              mk && parseMonthKeyNumV96(mk) >= 202611
             )));
             if (monthsToRebuildV123.length > 0) {
               try {
@@ -21724,7 +22099,7 @@ function renderChatHubView() {
         const defaultLastWorkingMk = isViewingFutureMonth ? activePortalMk : selectedMonthKey;
         const prevMkOpt = getPreviousMonthKeyV96(defaultLastWorkingMk);
         const candidateMonths = Array.from(new Set([defaultLastWorkingMk, selectedMonthKey, activePortalMk, prevMkOpt]))
-          .filter(mk => mk && parseMonthKeyNumV96(mk) >= 202610)
+          .filter(mk => mk && parseMonthKeyNumV96(mk) >= 202611)
           .sort((a, b) => compareMonthKeysV96(a, b));
         const monthSelectHtml = candidateMonths.map(mk => {
           const mObj = AVAILABLE_MONTHS.find(m => m.key === mk);
@@ -21854,7 +22229,7 @@ function renderChatHubView() {
               ? getNextMonthKeyV96(chosenTransMk)
               : (prevSavedTransMk ? getNextMonthKeyV96(prevSavedTransMk) : selectedMonthKey);
             const monthsToRebuildV124 = Array.from(new Set([transMonthToRefresh, nextMonthToRefresh].filter(mk =>
-              mk && parseMonthKeyNumV96(mk) >= 202610
+              mk && parseMonthKeyNumV96(mk) >= 202611
             )));
             if (monthsToRebuildV124.length > 0) {
               try {
@@ -23333,7 +23708,9 @@ function renderChatHubView() {
               if (currentUser) {
                 const myUpdated = mergedArr.find(u => String(u.id) === String(currentUser.id));
                 if (myUpdated) {
-                  currentUser = normalizeUserRecord(myUpdated);
+                  const isTransCloudV127 = (!isSuperAdmin(myUpdated) && typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(myUpdated));
+                  const transCloudMkV127 = isTransCloudV127 ? getTransferredMonthKeyForUserV124(myUpdated.id) : '';
+                  currentUser = resolveEffectiveSessionUserV97(myUpdated, (isTransCloudV127 && transCloudMkV127) ? transCloudMkV127 : getEffectivePortalActiveMonthKeyStrV95());
                   setStored('session_user', currentUser);
                 }
               }
@@ -26548,7 +26925,8 @@ function renderChatHubView() {
         /* V110: Global Dark Mode fix for .bg-white inside modals, Shift Times pills, Manage Teams, Bell & Profile dropdowns, Login card */
         html.gb-dark-mode .bg-white,
         html.gb-dark-mode #notificationDropdownMenu,
-        html.gb-dark-mode #profileActionDropdownMenu {
+        html.gb-dark-mode #profileActionDropdownMenu,
+        html.gb-dark-mode #gbAgentActionMenuV128 {
           background-color: #1e293b !important;
           border-color: #475569 !important;
           color: #f8fafc !important;
