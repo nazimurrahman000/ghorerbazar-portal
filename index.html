@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v128)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v129)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -420,6 +420,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (3) Added instant 0ms in-place Name/ID search & Team filter pills inside Target Setup & IDs.
      (4) Preserves 100% of V58 (Edit Sprint Targets) & V59 (Master Settings) header hooks, Scheduled Joiners
      card, and all existing permissions/sync. Pairs with appscript-v38.js (auto-removes pre-Nov 2026 tabs).
+   - DUTY ROSTER TL-ALWAYS-FIRST PINNING (V129 — ZERO APPS SCRIPT CHANGES, PAIRS WITH V38):
+     Enforced stable TL-first sorting inside getRosterForMonth(), renderRosterTeamBlock(), and Attendance
+     Copy matchedPool so Team Leaders (admin role / ALL_TL_IDS_SET / isTL) ALWAYS appear at Sl. #1 at the
+     very top of every Facebook & WhatsApp team roster card across all months and team shuffles (matching
+     Google Sheets sortTLFirst() 100%). Zero extra timers, zero feature compromise.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -2873,7 +2878,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           id: uid,
           name: usr.name || defRow.name,
           team: normalizeTeamNameAlias(usr.team || defRow.team),
-          isTL: usr.role === 'admin' || Boolean(defRow.isTL)
+          isTL: usr.role === 'admin' || ALL_TL_IDS_SET.has(uid) || Boolean(defRow.isTL)
         });
       });
       // 2. Auto-include any custom/newly created Agents & TLs present in `mk` (carrying forward earlier shifts if any!)
@@ -2885,7 +2890,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             id: uid,
             name: u.name,
             team: normalizeTeamNameAlias(u.team),
-            isTL: u.role === 'admin',
+            isTL: u.role === 'admin' || ALL_TL_IDS_SET.has(uid),
             sat: (cfRow && cfRow.sat) || '3:00 PM',
             sun: (cfRow && cfRow.sun) || '3:00 PM',
             mon: (cfRow && cfRow.mon) || '3:00 PM',
@@ -2910,23 +2915,34 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           id: uid,
           name: usr.name || r.name || prev.name,
           team: normalizeTeamNameAlias(usr.team || r.team || prev.team),
-          isTL: usr.role === 'admin' || Boolean(prev.isTL)
+          isTL: usr.role === 'admin' || ALL_TL_IDS_SET.has(uid) || Boolean(prev.isTL)
         });
       });
       // 4. Apply unsaved pending edits in memory (so all summary formulas recalculate live!)
       Object.keys(pendingRosterEditsMap).forEach(k => {
         if (k.startsWith(mk + '_')) {
           const pRow = pendingRosterEditsMap[k];
+          const pUid = String(pRow.id).trim();
           if (pRow.isDeleted) {
-            mergedMap.delete(String(pRow.id).trim());
+            mergedMap.delete(pUid);
           } else {
-            const prev = mergedMap.get(String(pRow.id).trim()) || {};
-            mergedMap.set(String(pRow.id).trim(), { ...prev, ...pRow });
+            const prev = mergedMap.get(pUid) || {};
+            const pUsr = userById.get(pUid);
+            mergedMap.set(pUid, {
+              ...prev,
+              ...pRow,
+              isTL: Boolean((pUsr && pUsr.role === 'admin') || pRow.isTL || prev.isTL || ALL_TL_IDS_SET.has(pUid))
+            });
           }
         }
       });
 
-      return Array.from(mergedMap.values());
+      // V129: Always keep Team Leaders pinned first (stable sort preserves exact relative agent order)
+      return Array.from(mergedMap.values()).sort((a, b) => {
+        const aTL = (a && (a.isTL || ALL_TL_IDS_SET.has(String(a.id || '').trim()))) ? 0 : 1;
+        const bTL = (b && (b.isTL || ALL_TL_IDS_SET.has(String(b.id || '').trim()))) ? 0 : 1;
+        return aTL - bTL;
+      });
     }
 
     function changeSelectedMonth(newMonthKey) {
@@ -7478,7 +7494,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
             return matchesActiveShiftFilterV113(m._effShift);
           })
           .sort((a, b) => {
-            if (Boolean(b.isTL) !== Boolean(a.isTL)) return b.isTL ? 1 : -1;
+            const aIsTlM = Boolean(a && (a.isTL || ALL_TL_IDS_SET.has(String(a.id || '').trim())));
+            const bIsTlM = Boolean(b && (b.isTL || ALL_TL_IDS_SET.has(String(b.id || '').trim())));
+            if (bIsTlM !== aIsTlM) return bIsTlM ? 1 : -1;
             const ra = teamRankMap.has(normalizeTeamNameAlias(a.team)) ? teamRankMap.get(normalizeTeamNameAlias(a.team)) : 99;
             const rb = teamRankMap.has(normalizeTeamNameAlias(b.team)) ? teamRankMap.get(normalizeTeamNameAlias(b.team)) : 99;
             return ra - rb;
@@ -7719,7 +7737,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       }
 
       function renderRosterTeamBlock(teamName, bannerTitle, headerBgClass) {
-        const allTeamRows = roster.filter(r => normalizeTeamNameAlias(r.team) === teamName);
+        const isTlRosterRowV129 = (r) => Boolean(r && (r.isTL || ALL_TL_IDS_SET.has(String(r.id || '').trim()) || (typeof window.isUserTeamLeaderRecord === 'function' && window.isUserTeamLeaderRecord(r.id))));
+        const allTeamRows = roster
+          .filter(r => normalizeTeamNameAlias(r.team) === teamName)
+          .sort((a, b) => (isTlRosterRowV129(a) ? 0 : 1) - (isTlRosterRowV129(b) ? 0 : 1));
         const teamRows = isShiftFilterActive
           ? allTeamRows.filter(r => {
               if (!includeTLV109 && (r.isTL || ALL_TL_IDS_SET.has(String(r.id)))) return false;
@@ -7779,9 +7800,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                     const isResignedHere = resMetaRow.showBadgeInMonth;
                     const isTransferredHere = isResignedHere && Boolean(resMetaRow.isTransferred);
                     const canEditThisRow = canEditThisTeam && !isResignedHere;
+                    const isTlRowV129 = isTlRosterRowV129(r);
                     const rowBgCls = isSelfRow
                       ? 'bg-blue-50/70 font-extrabold'
-                      : (r.isTL ? 'bg-amber-50/80 font-extrabold' : (isTransferredHere ? 'bg-cyan-50/40 hover:bg-cyan-50/70' : (isResignedHere ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-slate-50/60')));
+                      : (isTlRowV129 ? 'bg-amber-50/80 font-extrabold' : (isTransferredHere ? 'bg-cyan-50/40 hover:bg-cyan-50/70' : (isResignedHere ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-slate-50/60')));
                     return `
                     <tr class="${rowBgCls}">
                       <td class="px-2 py-2 border border-slate-200 text-center font-bold text-slate-400">${idx + 1}</td>
@@ -7791,7 +7813,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                           ${canEditThisRow
                             ? `<input type="text" value="${r.name}" onchange="handleRosterFieldEdit('${r.id}', 'name', this.value)" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-600 focus:outline-none text-xs font-bold w-full min-w-[185px]">`
                             : `<span class="${isResignedHere ? 'text-slate-600' : ''}">${r.name}</span>`}
-                          ${r.isTL ? '<span class="text-[10px] text-emerald-700 font-black shrink-0">(TL)</span>' : ''}
+                          ${isTlRowV129 ? '<span class="text-[10px] text-emerald-700 font-black shrink-0">(TL)</span>' : ''}
                           ${isTransferredHere
                             ? `<span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 text-[9px] font-black shrink-0" title="Transferred${resMetaRow.destTeam ? ' to ' + resMetaRow.destTeam : ''}${resMetaRow.resignedDate ? ' on ' + resMetaRow.resignedDate : ''} — Last Working Month: ${resMetaRow.resignedMonth || selectedMonthKey} (Read-Only History Mode, auto-excluded from next month)">Transferred${resMetaRow.destTeam ? ` (${resMetaRow.destTeam})` : ''}</span>`
                             : (isResignedHere ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-black shrink-0" title="Resigned${resMetaRow.resignedDate ? ' on ' + resMetaRow.resignedDate : ''} — Last Working Month: ${resMetaRow.resignedMonth || selectedMonthKey} (Auto-excluded from next month)">Resigned</span>` : '')}
@@ -7802,7 +7824,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                       ${days.map(d => renderShiftCell(r, d, canEditThisRow, (canUseRosterFilterAndCopyBar || isPickedDateToday) && (d === activeDayKey))).join('')}
                       ${canEditThisTeam ? `
                       <td class="px-2 py-1.5 border border-slate-200 text-center whitespace-nowrap">
-                        ${isTransferredHere ? `<span class="text-[10px] font-bold text-cyan-700">Transferred</span>` : (isResignedHere ? `<span class="text-[10px] font-bold text-rose-600">Resigned</span>` : (!r.isTL ? `
+                        ${isTransferredHere ? `<span class="text-[10px] font-bold text-cyan-700">Transferred</span>` : (isResignedHere ? `<span class="text-[10px] font-bold text-rose-600">Resigned</span>` : (!isTlRowV129 ? `
                           <button type="button" onclick="handleReleaseAgentToFloatingPool('${r.id}')" title="Release from ${teamName} to Unassigned/Floating Pool so another TL can claim" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[10px] font-extrabold transition-colors cursor-pointer">
                             <i class="fa-solid fa-user-minus mr-0.5"></i> Release
                           </button>
