@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v133)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v134)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -462,6 +462,12 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (2) Clicking 'Copy Report' copies to clipboard and closes the pop-up IMMEDIATELY (0ms, zero timer).
      (3) Added 'copySalesReportModalV133' to isAnyModalOpen() so 3.5s background sync never closes it.
      (4) Zero changes to DAILY_SALES_SUBMIT, fastSubmit=1, outbox queue, timers, formulas, or appscript-v40.js.
+   - ZERO-DELAY (0ms) AGENT COPY REPORT TRANSITION (V134 — ZERO APPS SCRIPT CHANGES):
+     (1) Wired direct 0ms wake-up callback (_onSalesWriteConfirmedWakeV133) from V64 markSalesWriteConfirmedV63
+     into V65 commitSalesEntryInstant so the Agent Copy Report pop-up opens on the EXACT millisecond the server
+     confirms (eliminating the 850ms minimum hold, 100ms poll lag, 320ms post-done sleep, and 220ms fade delay).
+     (2) Renders #copySalesReportModalV133 directly open in the same paint frame as submitModal closes via
+     window._activeCopyReportTextV133 — zero blank dashboard gap so agents never close the tab before copying.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -1682,7 +1688,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
 
     function isAnyModalOpen() {
-      if (notificationDropdownOpen || profileMenuDropdownOpen || window._openAgentActionMenuUidV128) return true;
+      if (notificationDropdownOpen || profileMenuDropdownOpen || window._openAgentActionMenuUidV128 || window._activeCopyReportTextV133) return true;
       const modalIds = ['markLeaveModal', 'submitModal', 'userModal', 'breakModal', 'editAttModal', 'productConfigModal', 'gradeConfigModal', 'confirmWarningModal', 'aiImportModal', 'logoutConfirmModal', 'announceModal', 'driveProdModal', 'noticeBoardModal', 'profilePicModal', 'chatDeleteModal', 'customChatGroupModal', 'changePasswordModal', 'sprintRewardsConfigModal', 'masterPortalSettingsModal', 'agentSwapRequestModal', 'moveReportDateModal', 'renameTeamModal', 'rosterAddModal', 'copySalesReportModalV133'];
       return modalIds.some(id => {
         const el = document.getElementById(id);
@@ -13789,30 +13795,35 @@ function renderRankingAndComparison() {
     }
 
     function renderCopySalesReportModalV133() {
+      const activeTxt = String(window._activeCopyReportTextV133 || '');
+      const isOpenNow = Boolean(activeTxt);
+      const safePreviewHtml = (typeof escapeHtmlSafeV131 === 'function')
+        ? escapeHtmlSafeV131(activeTxt)
+        : activeTxt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       return `
-        <div id="copySalesReportModalV133" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[85] flex items-center justify-center p-4">
-          <div class="modal-card-anim bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-200">
+        <div id="copySalesReportModalV133" class="${isOpenNow ? '' : 'hidden'} fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[85] flex items-center justify-center p-4">
+          <div class="modal-card-anim bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-200" style="animation:none">
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
               <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg shrink-0 shadow-xs">
                   <i class="fa-solid fa-circle-check"></i>
                 </div>
                 <div>
-                  <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">Report Saved</span>
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">Submit Done</span>
                   <h3 class="text-base font-black text-slate-900 mt-0.5">Copy Report for WhatsApp</h3>
                 </div>
               </div>
-              <button type="button" onclick="closeModal('copySalesReportModalV133')" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer">
+              <button type="button" onclick="closeCopySalesReportModalV133()" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </div>
 
             <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 mb-5">
-              <pre id="copySalesReportPreviewV133" class="text-xs font-bold text-slate-800 whitespace-pre-wrap font-sans leading-relaxed m-0 select-all"></pre>
+              <pre id="copySalesReportPreviewV133" class="text-xs font-bold text-slate-800 whitespace-pre-wrap font-sans leading-relaxed m-0 select-all">${safePreviewHtml}</pre>
             </div>
 
             <div class="flex items-center justify-end gap-2.5">
-              <button type="button" onclick="closeModal('copySalesReportModalV133')" class="px-4 py-2.5 text-xs font-extrabold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+              <button type="button" onclick="closeCopySalesReportModalV133()" class="px-4 py-2.5 text-xs font-extrabold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
                 Close
               </button>
               <button type="button" onclick="handleCopyAgentReportNowV133()" class="px-5 py-2.5 text-xs font-extrabold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer">
@@ -13828,15 +13839,21 @@ function renderRankingAndComparison() {
       if (!currentUser || currentUser.role !== 'agent') return;
       const reportText = buildAgentWhatsappReportTextV133(entry, targetAgent);
       window._lastAgentSubmittedReportCopyTextV133 = reportText;
+      window._activeCopyReportTextV133 = reportText;
       const preEl = document.getElementById('copySalesReportPreviewV133');
       if (preEl) preEl.textContent = reportText;
       openModal('copySalesReportModalV133');
     }
 
+    function closeCopySalesReportModalV133() {
+      window._activeCopyReportTextV133 = '';
+      closeModal('copySalesReportModalV133');
+    }
+
     function handleCopyAgentReportNowV133() {
-      const txt = String(window._lastAgentSubmittedReportCopyTextV133 || '');
+      const txt = String(window._activeCopyReportTextV133 || window._lastAgentSubmittedReportCopyTextV133 || '');
       if (!txt) {
-        closeModal('copySalesReportModalV133');
+        closeCopySalesReportModalV133();
         return;
       }
       const copyFallback = () => {
@@ -13859,7 +13876,7 @@ function renderRankingAndComparison() {
       } else {
         copyFallback();
       }
-      closeModal('copySalesReportModalV133');
+      closeCopySalesReportModalV133();
       showPortalToast('Report Copied!', 'Paste directly into WhatsApp to share.', 'success');
     }
 
@@ -33740,6 +33757,12 @@ function renderChatHubView() {
           savePendingSalesOutboxQueue(outbox);
         }
 
+        try {
+          if (typeof window._onSalesWriteConfirmedWakeV133 === 'function') {
+            window._onSalesWriteConfirmedWakeV133(k);
+          }
+        } catch (eWake134) {}
+
         const remaining = window.getUnconfirmedSheetWriteCountV56 ? window.getUnconfirmedSheetWriteCountV56() : 0;
 
         // Track targeted tab rebuild meta (only changed channel + only Sales OR Product!)
@@ -34184,6 +34207,40 @@ function renderChatHubView() {
           return !map[k];
         };
 
+        const isAgentCopyFlowV134 = Boolean(currentUser && currentUser.role === 'agent' && !String(cleanD).startsWith('MONTHLY_PROD_'));
+
+        if (isAgentCopyFlowV134) {
+          // V134: Instant 0ms wake-up as soon as server confirms (no artificial 850ms hold, no 320ms post-done sleep, no dashboard flash!)
+          if (!isConfirmedNow()) {
+            await new Promise(resolve => {
+              let settled = false;
+              const done = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(capTimer);
+                if (window._onSalesWriteConfirmedWakeV133 === onWake) {
+                  window._onSalesWriteConfirmedWakeV133 = null;
+                }
+                resolve();
+              };
+              const onWake = (confirmedKey) => {
+                if (confirmedKey === k || isConfirmedNow()) done();
+              };
+              window._onSalesWriteConfirmedWakeV133 = onWake;
+              const capTimer = setTimeout(done, 2200);
+              if (isConfirmedNow()) done();
+            });
+          }
+          const copyTxtV134 = buildAgentWhatsappReportTextV133(entry, targetAgent);
+          window._lastAgentSubmittedReportCopyTextV133 = copyTxtV134;
+          window._activeCopyReportTextV133 = copyTxtV134;
+          window.setSubmitModalStateV65('IDLE');
+          closeModal('submitModal');
+          renderAppLayout();
+          setTimeout(() => fetchFromSheet(true), 1500);
+          return;
+        }
+
         // 3. Give the fast server transfer a clean 1.2s–2.2s window right inside the modal!
         //    - If server confirms early (e.g. 0.5–1.5s), show "Submit Done!" after ~1s total & close.
         //    - If server takes slightly longer (e.g. cold start 2.5–3s), STILL close cleanly at 2.2s
@@ -34201,9 +34258,6 @@ function renderChatHubView() {
         closeModal('submitModal');
         window.setSubmitModalStateV65('IDLE');
         renderAppLayout();
-        if (currentUser && currentUser.role === 'agent' && !String(cleanD).startsWith('MONTHLY_PROD_')) {
-          openCopySalesReportModalV133(entry, targetAgent);
-        }
         setTimeout(() => fetchFromSheet(true), 1500);
       };
     } catch (errV65) {
