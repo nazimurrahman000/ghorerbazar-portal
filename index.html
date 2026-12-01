@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v134)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v135)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -468,6 +468,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      confirms (eliminating the 850ms minimum hold, 100ms poll lag, 320ms post-done sleep, and 220ms fade delay).
      (2) Renders #copySalesReportModalV133 directly open in the same paint frame as submitModal closes via
      window._activeCopyReportTextV133 — zero blank dashboard gap so agents never close the tab before copying.
+   - AGENT COPY REPORT DATE FORMAT POLISH (V135 — ZERO APPS SCRIPT CHANGES):
+     Updated formatShortReportDateV133() to display clean weekday + full-year date format (e.g. 'Wed, 02 Dec 2026')
+     inside the Agent Copy Report pop-up. All other functions, timers, sync paths & CSS remain 100% untouched.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -13764,10 +13767,18 @@ function renderRankingAndComparison() {
       const clean = String(dateStr || '').replace(/^'/, '').trim();
       const parts = clean.split('/');
       if (parts.length === 3) {
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const ddNum = parseInt(parts[0], 10);
         const mIdx = parseInt(parts[1], 10) - 1;
-        const yy = String(parts[2] || '').slice(-2);
-        if (mIdx >= 0 && mIdx < 12) return `${parts[0]} ${months[mIdx]} ${yy}`;
+        const rawYr = String(parts[2] || '').trim();
+        const yyyyNum = parseInt(rawYr.length === 2 ? ('20' + rawYr) : rawYr, 10);
+        if (ddNum >= 1 && ddNum <= 31 && mIdx >= 0 && mIdx < 12 && yyyyNum >= 2000) {
+          const dtObj = new Date(yyyyNum, mIdx, ddNum);
+          const wk = !isNaN(dtObj.getTime()) ? days[dtObj.getDay()] : '';
+          const ddPad = String(ddNum).padStart(2, '0');
+          return wk ? `${wk}, ${ddPad} ${months[mIdx]} ${yyyyNum}` : `${ddPad} ${months[mIdx]} ${yyyyNum}`;
+        }
       }
       return clean;
     }
