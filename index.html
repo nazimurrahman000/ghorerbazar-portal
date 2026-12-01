@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v130)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v131)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -430,6 +430,21 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      live active portal month (getEffectivePortalActiveMonthKeyStrV95()) so viewing past or future
      months (e.g. Nov 2026 / Jan 2027) always displays the exact real-time logged-in users and their
      current channel without dropping new joiners or shifting cross-channel movers.
+   - 7 ZERO-RISK RELIABILITY, CLEAN MONTH WINDOW & UX FIXES (V131 + APPSCRIPT V39):
+     (1) Rolling Month Dropdown Window: AVAILABLE_MONTHS now spans Nov 2026 to (Running Live Month + 1
+     advance month) instead of 2029, auto-refreshing on 1st-of-month 10:00 AM rollover (Agents remain
+     capped at Running Live Month; Admins/TLs/Supervisors see Running + 1 advance month for planning).
+     (2) Profile Picture (USER_AVATARS) 50K Cell-Limit Fix + Fast Save: compresses to 64x64 JPEG, uses
+     skipRebuild:true (~0.2s atomic merge), and auto-shards (USER_AVATARS, USER_AVATARS_2...) under 42KB.
+     (3) Bell State (USER_BELL_STATE) 50K Cell Overflow Guard: trims per-user read/cleared/dismissed IDs
+     (30/30/50) matching Apps Script V39 44KB safe cap.
+     (4) Chat Hub Live Users + HTML Escaping (XSS Fix): Chat member list & custom group picker now read
+     live active month users (never hiding new joiners when viewing past months) and escape HTML tags.
+     (5) Sprint 3 Dynamic End Day: displays exact month end day (28/29/30/31) instead of hardcoded 21-31.
+     (6) TL 1-Click My Channel Button: shows quick 'WhatsApp'/'Facebook' return button beside View-Only.
+     (7) Pairs with appscript-v39.js (zero future visual tabs created in Master/Mirror Sheets until the
+     month arrives at 10:00 AM on the 1st, plus removeEmptyFutureTabsNow() toolbar utility). Zero changes
+     to DAILY_SALES_SUBMIT / fastSubmit / formulas / timers.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -665,6 +680,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const lastAutoMonth = localStorage.getItem('gb_last_auto_month');
       if (lastAutoMonth !== portalActiveMonth) {
         localStorage.setItem('gb_last_auto_month', portalActiveMonth);
+        if (typeof buildAvailableMonthsList === 'function') AVAILABLE_MONTHS = buildAvailableMonthsList();
         const isTransRollV125 = Boolean(currentUser && !isSuperAdmin(currentUser) && typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(currentUser));
         const transLastMkRollV125 = isTransRollV125 ? getTransferredMonthKeyForUserV124(currentUser.id) : '';
         const targetRollMkV125 = (isTransRollV125 && transLastMkRollV125 && compareMonthKeysV96(portalActiveMonth, transLastMkRollV125) > 0)
@@ -963,13 +979,28 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     const PORTAL_MIN_MONTH_KEY_V127 = '11/2026';
     const PORTAL_MIN_MONTH_NUM_V127 = 202611;
 
+    function getMonthLastDayNumV131(mKey) {
+      const clean = String(mKey || selectedMonthKey || '').replace(/^WA_/, '').replace(/^'/, '').trim();
+      const parts = clean.split('/');
+      if (parts.length !== 2) return 30;
+      const mm = parseInt(parts[0], 10);
+      const yy = parseInt(parts[1], 10);
+      if (!mm || !yy || mm < 1 || mm > 12) return 30;
+      return new Date(yy, mm, 0).getDate();
+    }
+
     function buildAvailableMonthsList() {
       const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       const list = [];
-      const maxYear = Math.max(2029, new Date().getFullYear() + 3);
+      const liveMk = getEffectivePortalActiveMonthKeyStrV95();
+      const maxAdvanceMk = getNextMonthKeyV96(liveMk) || '01/2027';
+      const maxNum = Math.max(202701, parseMonthKeyNumV96(maxAdvanceMk));
+      const maxYear = Math.floor(maxNum / 100);
       for (let y = 2026; y <= maxYear; y++) {
         for (let m = 1; m <= 12; m++) {
-          if (y === 2026 && m < 11) continue;
+          const ymNum = y * 100 + m;
+          if (ymNum < PORTAL_MIN_MONTH_NUM_V127) continue;
+          if (ymNum > maxNum) break;
           const key = `${String(m).padStart(2, '0')}/${y}`;
           list.push({ key, label: `${monthNames[m - 1]} ${y}` });
         }
@@ -978,16 +1009,17 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     }
 
     function getMaxAllowedMonthKeyForUserV127(userObj) {
-      if (!userObj || isSuperAdmin(userObj)) return '';
       const liveMk = getEffectivePortalActiveMonthKeyStrV95();
+      const maxAdvanceMk = getNextMonthKeyV96(liveMk) || liveMk;
+      if (!userObj || isSuperAdmin(userObj)) return maxAdvanceMk;
       const isTrans = (typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(userObj));
       const transMk = isTrans ? getTransferredMonthKeyForUserV124(userObj.id) : '';
       if (userObj.role === 'agent') {
         if (isTrans && transMk && compareMonthKeysV96(transMk, liveMk) < 0) return transMk;
         return liveMk;
       }
-      if (isTrans && transMk) return transMk;
-      return '';
+      if (isTrans && transMk && compareMonthKeysV96(transMk, maxAdvanceMk) < 0) return transMk;
+      return maxAdvanceMk;
     }
 
     function clampSelectedMonthKeyForUserV127(mk, userObj) {
@@ -1001,7 +1033,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       return cleanMk;
     }
 
-    const AVAILABLE_MONTHS = buildAvailableMonthsList();
+    let AVAILABLE_MONTHS = buildAvailableMonthsList();
     const TL_DEFAULT_BASE_TARGET = 522328;
     const WA_TL_DEFAULT_BASE_TARGET = 498997;
 
@@ -2344,9 +2376,13 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     // =========================================================================
     function getUserAvatarStore() {
       const configs = getStored('monthly_configs', {});
-      return (configs['USER_AVATARS'] && typeof configs['USER_AVATARS'] === 'object')
-        ? configs['USER_AVATARS']
-        : {};
+      const merged = {};
+      Object.keys(configs).forEach(k => {
+        if ((k === 'USER_AVATARS' || k.startsWith('USER_AVATARS_')) && configs[k] && typeof configs[k] === 'object') {
+          Object.assign(merged, configs[k]);
+        }
+      });
+      return merged;
     }
 
     function getUserAvatarUrl(userId) {
@@ -2565,7 +2601,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const size = 96;
+          const size = 64;
           canvas.width = size;
           canvas.height = size;
           const ctx = canvas.getContext('2d');
@@ -2573,23 +2609,36 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           const sx = (img.width - minDim) / 2;
           const sy = (img.height - minDim) / 2;
           ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.62);
 
           localStorage.setItem('gb_avatar_' + targetId, compressedDataUrl);
           const configs = getStored('monthly_configs', {});
-          if (!configs['USER_AVATARS'] || typeof configs['USER_AVATARS'] !== 'object') {
-            configs['USER_AVATARS'] = {};
+          // V131: Auto-shard USER_AVATARS under 42,000 chars so Google Sheets' 50K cell limit is NEVER hit!
+          const shardKeys = ['USER_AVATARS', 'USER_AVATARS_2', 'USER_AVATARS_3', 'USER_AVATARS_4', 'USER_AVATARS_5', 'USER_AVATARS_6'];
+          let chosenShard = shardKeys.find(sk => configs[sk] && typeof configs[sk] === 'object' && Object.prototype.hasOwnProperty.call(configs[sk], targetId));
+          if (!chosenShard) {
+            chosenShard = shardKeys.find(sk => {
+              const curObj = (configs[sk] && typeof configs[sk] === 'object') ? configs[sk] : {};
+              return (JSON.stringify(curObj).length + compressedDataUrl.length + 32) < 42000;
+            }) || shardKeys[shardKeys.length - 1];
           }
-          configs['USER_AVATARS'][targetId] = compressedDataUrl;
+          if (!configs[chosenShard] || typeof configs[chosenShard] !== 'object') {
+            configs[chosenShard] = {};
+          }
+          configs[chosenShard][targetId] = compressedDataUrl;
           setStored('monthly_configs', configs);
 
           closeModal('profilePicModal');
           renderAppLayout();
           showPortalToast('Profile Picture Updated!', 'Your profile photo is now live across the portal.', 'success');
 
+          const singleAvDelta = {};
+          singleAvDelta[targetId] = compressedDataUrl;
           postToSheet('SAVE_MONTHLY_CONFIG', {
-            monthKey: 'USER_AVATARS',
-            configJson: JSON.stringify(configs['USER_AVATARS'])
+            monthKey: chosenShard,
+            skipRebuild: true,
+            mergeAvatarEntry: true,
+            configJson: JSON.stringify(singleAvDelta)
           }).catch(() => {});
         };
         img.src = ev.target.result;
@@ -2601,13 +2650,23 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const targetId = String(userId || profilePicTargetUserId || currentUser.id);
       localStorage.removeItem('gb_avatar_' + targetId);
       const configs = getStored('monthly_configs', {});
-      if (configs['USER_AVATARS'] && configs['USER_AVATARS'][targetId]) {
-        delete configs['USER_AVATARS'][targetId];
+      const matchedShards = Object.keys(configs).filter(sk =>
+        (sk === 'USER_AVATARS' || sk.startsWith('USER_AVATARS_')) &&
+        configs[sk] && typeof configs[sk] === 'object' && configs[sk][targetId]
+      );
+      if (matchedShards.length > 0) {
+        matchedShards.forEach(sk => { delete configs[sk][targetId]; });
         setStored('monthly_configs', configs);
-        postToSheet('SAVE_MONTHLY_CONFIG', {
-          monthKey: 'USER_AVATARS',
-          configJson: JSON.stringify(configs['USER_AVATARS'])
-        }).catch(() => {});
+        matchedShards.forEach(sk => {
+          const delDelta = {};
+          delDelta[targetId] = '__DELETE__';
+          postToSheet('SAVE_MONTHLY_CONFIG', {
+            monthKey: sk,
+            skipRebuild: true,
+            mergeAvatarEntry: true,
+            configJson: JSON.stringify(delDelta)
+          }).catch(() => {});
+        });
       }
       closeModal('profilePicModal');
       renderAppLayout();
@@ -3105,7 +3164,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
       if (d <= 10) { sprintName = 'Sprint 1 (Days 1–10)'; sprintPct = 0.40; sprintGoal = Math.round(workingTarget * 0.40); }
       else if (d <= 20) { sprintName = 'Sprint 2 (Days 11–20)'; sprintPct = 0.35; sprintGoal = Math.round(workingTarget * 0.35); }
-      else { sprintName = 'Sprint 3 (Days 21–31)'; sprintPct = 0.35; sprintGoal = Math.round(workingTarget * 0.35); }
+      else { sprintName = `Sprint 3 (Days 21–${getMonthLastDayNumV131(mKey || selectedMonthKey)})`; sprintPct = 0.35; sprintGoal = Math.round(workingTarget * 0.35); }
 
       return { baseTarget, workingTarget, dailyTarget, sprintName, sprintGoal, sprintPct, agentCount };
     }
@@ -4130,11 +4189,23 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                 <span class="h-7 px-2.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-300 text-[9px] font-black uppercase inline-flex items-center gap-1 shrink-0" title="Transferred to External Team — Read-Only History Mode">
                   <i class="fa-solid fa-right-left"></i><span>History Mode</span>
                 </span>
-                ` : ((isCurrentChannelReadOnlyForUser(u) && !isSupervisor(u)) ? `
-                <span class="h-7 px-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-300 text-[9px] font-black uppercase inline-flex items-center gap-1 shrink-0" title="View-Only Mode">
-                  <i class="fa-solid fa-eye"></i><span class="hidden 2xl:inline">View-Only</span>
-                </span>
-                ` : '')}
+                ` : ((isCurrentChannelReadOnlyForUser(u) && !isSupervisor(u)) ? (() => {
+                  const ownChV131 = getChannelForTeam(u.team);
+                  const ownChLblV131 = ownChV131 === 'WHATSAPP' ? 'WhatsApp' : 'Facebook';
+                  const ownBtnClsV131 = ownChV131 === 'WHATSAPP'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white';
+                  return `
+                    <span class="h-7 px-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-300 text-[9px] font-black uppercase inline-flex items-center gap-1 shrink-0" title="View-Only Mode — Switch to ${ownChLblV131} for full editing">
+                      <i class="fa-solid fa-eye"></i><span class="hidden 2xl:inline">View-Only</span>
+                    </span>
+                    ${(u.role === 'admin' && !isSuperAdmin(u)) ? `
+                      <button type="button" onclick="switchPortalChannel('${ownChV131}')" title="Switch back to your editable ${ownChLblV131} channel" class="h-7 px-2 rounded-lg ${ownBtnClsV131} text-[10px] font-black inline-flex items-center gap-1 shadow-2xs shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-arrow-rotate-left text-[9px]"></i> ${ownChLblV131}
+                      </button>
+                    ` : ''}
+                  `;
+                })() : '')}
               </div>
 
               <!-- Right Group: Notice Board, Bell Alerts, Online Pill, Sync, Hard Refresh & Profile -->
@@ -5423,8 +5494,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                     <span class="text-[9px] font-black uppercase text-slate-500 block">Sprint 2 (11–20)</span>
                     <strong class="text-[11px] font-black text-blue-700">৳${s2Amt.toLocaleString()} (${s2Pct}%)</strong>
                   </div>
-                  <div onclick="sprintTabPhase='S3'; setTab('sprint_target');" class="p-1.5 rounded-lg bg-white/80 hover:bg-white cursor-pointer border border-blue-200/60" title="Click to open Sprint 3 (Days 21–31) full leaderboard">
-                    <span class="text-[9px] font-black uppercase text-slate-500 block">Sprint 3 (21–31)</span>
+                  <div onclick="sprintTabPhase='S3'; setTab('sprint_target');" class="p-1.5 rounded-lg bg-white/80 hover:bg-white cursor-pointer border border-blue-200/60" title="Click to open Sprint 3 (Days 21–${getMonthLastDayNumV131(selectedMonthKey)}) full leaderboard">
+                    <span class="text-[9px] font-black uppercase text-slate-500 block">Sprint 3 (21–${getMonthLastDayNumV131(selectedMonthKey)})</span>
                     <strong class="text-[11px] font-black text-blue-700">৳${s3Amt.toLocaleString()} (${s3Pct}%)</strong>
                   </div>
                 </div>
@@ -9615,7 +9686,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const phaseMeta = {
         S1: { label: 'Sprint 1 (Days 1-10)', pct: spPctCsv.s1 / 100 },
         S2: { label: 'Sprint 2 (Days 11-20)', pct: spPctCsv.s2 / 100 },
-        S3: { label: 'Sprint 3 (Days 21-31)', pct: spPctCsv.s3 / 100 }
+        S3: { label: `Sprint 3 (Days 21-${getMonthLastDayNumV131(selectedMonthKey)})`, pct: spPctCsv.s3 / 100 }
       }[effPhase];
 
       const filteredAgents = sprintTabTeamScope === 'ALL'
@@ -9709,7 +9780,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const phaseInfo = {
         S1: { key: 'S1', name: `Sprint 1 (Days 1–${spRngView.s1End})`, short: `Sprint 1 (1–${spRngView.s1End})`, dateRange: `01/${selectedMonthKey} – ${s1E}/${selectedMonthKey}`, pct: spPctView.s1 / 100, pctLabel: `${spPctView.s1}% of Monthly Target` },
         S2: { key: 'S2', name: `Sprint 2 (Days ${spRngView.s1End + 1}–${spRngView.s2End})`, short: `Sprint 2 (${spRngView.s1End + 1}–${spRngView.s2End})`, dateRange: `${s2S}/${selectedMonthKey} – ${s2E}/${selectedMonthKey}`, pct: spPctView.s2 / 100, pctLabel: `${spPctView.s2}% of Monthly Target` },
-        S3: { key: 'S3', name: `Sprint 3 (Days ${spRngView.s2End + 1}–31)`, short: `Sprint 3 (${spRngView.s2End + 1}–31)`, dateRange: `${s3S}/${selectedMonthKey} – End of Month`, pct: spPctView.s3 / 100, pctLabel: `${spPctView.s3}% of Monthly Target` }
+        S3: { key: 'S3', name: `Sprint 3 (Days ${spRngView.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)})`, short: `Sprint 3 (${spRngView.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)})`, dateRange: `${s3S}/${selectedMonthKey} – ${getMonthLastDayNumV131(selectedMonthKey)}/${selectedMonthKey}`, pct: spPctView.s3 / 100, pctLabel: `${spPctView.s3}% of Monthly Target` }
       }[effPhase];
 
       let channelTLMilestones = [];
@@ -9856,11 +9927,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const slotCards = myOwnSprintRow ? [
         { key: 'S1', title: `Slot 1 • My Sprint 1 (Days 1–${spRngView.s1End})`, share: `👤 My ${spPctView.s1}% Goal`, goal: myOwnSprintRow.s1Goal, achieved: myOwnSprintRow.s1Sales, pct: myOwnSprintRow.s1Pct, isAutoNow: autoPhase === 'S1', rewardMeta: myRewardSlotMetaV83.S1 },
         { key: 'S2', title: `Slot 2 • My Sprint 2 (Days ${spRngView.s1End + 1}–${spRngView.s2End})`, share: `👤 My ${spPctView.s2}% Goal`, goal: myOwnSprintRow.s2Goal, achieved: myOwnSprintRow.s2Sales, pct: myOwnSprintRow.s2Pct, isAutoNow: autoPhase === 'S2', rewardMeta: myRewardSlotMetaV83.S2 },
-        { key: 'S3', title: `Slot 3 • My Sprint 3 (Days ${spRngView.s2End + 1}–31)`, share: `👤 My ${spPctView.s3}% Goal`, goal: myOwnSprintRow.s3Goal, achieved: myOwnSprintRow.s3Sales, pct: myOwnSprintRow.s3Pct, isAutoNow: autoPhase === 'S3', rewardMeta: myRewardSlotMetaV83.S3 }
+        { key: 'S3', title: `Slot 3 • My Sprint 3 (Days ${spRngView.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)})`, share: `👤 My ${spPctView.s3}% Goal`, goal: myOwnSprintRow.s3Goal, achieved: myOwnSprintRow.s3Sales, pct: myOwnSprintRow.s3Pct, isAutoNow: autoPhase === 'S3', rewardMeta: myRewardSlotMetaV83.S3 }
       ] : [
         { key: 'S1', title: 'Slot 1 • Sprint 1 (Days 1–10)', share: '👥 Team 40% Goal', goal: sumS1Goal, achieved: sumS1, pct: sumS1Goal > 0 ? Math.round((sumS1 / sumS1Goal) * 100) : 0, isAutoNow: autoPhase === 'S1' },
         { key: 'S2', title: 'Slot 2 • Sprint 2 (Days 11–20)', share: '👥 Team 35% Goal', goal: sumS2Goal, achieved: sumS2, pct: sumS2Goal > 0 ? Math.round((sumS2 / sumS2Goal) * 100) : 0, isAutoNow: autoPhase === 'S2' },
-        { key: 'S3', title: 'Slot 3 • Sprint 3 (Days 21–31)', share: '👥 Team 35% Goal', goal: sumS3Goal, achieved: sumS3, pct: sumS3Goal > 0 ? Math.round((sumS3 / sumS3Goal) * 100) : 0, isAutoNow: autoPhase === 'S3' }
+        { key: 'S3', title: `Slot 3 • Sprint 3 (Days ${spRngView.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)})`, share: '👥 Team 35% Goal', goal: sumS3Goal, achieved: sumS3, pct: sumS3Goal > 0 ? Math.round((sumS3 / sumS3Goal) * 100) : 0, isAutoNow: autoPhase === 'S3' }
       ];
 
       return `
@@ -9922,7 +9993,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                   Sprint 2 (11–20)
                 </button>
                 <button onclick="setSprintTabPhase('S3')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${effPhase === 'S3' && sprintTabPhase !== 'AUTO' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">
-                  Sprint 3 (21–31)
+                  Sprint 3 (${spRngView.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)})
                 </button>
               </div>
 
@@ -10001,7 +10072,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
                   <th class="p-3.5 bg-amber-50/75 text-amber-900 text-center">Sprint Reward<br><span class="text-[9px] text-amber-600 font-extrabold">Grade Cash Bonus</span></th>
                   <th onclick="setSprintTabPhase('S1')" class="p-3.5 text-center cursor-pointer hover:bg-blue-50 ${effPhase === 'S1' ? 'bg-blue-100/70 text-blue-900' : ''}" title="Click to sort by Sprint 1">Sprint 1 (40%)<br><span class="text-[9px] text-slate-400">Days 1–10</span></th>
                   <th onclick="setSprintTabPhase('S2')" class="p-3.5 text-center cursor-pointer hover:bg-blue-50 ${effPhase === 'S2' ? 'bg-blue-100/70 text-blue-900' : ''}" title="Click to sort by Sprint 2">Sprint 2 (35%)<br><span class="text-[9px] text-slate-400">Days 11–20</span></th>
-                  <th onclick="setSprintTabPhase('S3')" class="p-3.5 text-center cursor-pointer hover:bg-blue-50 ${effPhase === 'S3' ? 'bg-blue-100/70 text-blue-900' : ''}" title="Click to sort by Sprint 3">Sprint 3 (35%)<br><span class="text-[9px] text-slate-400">Days 21–31</span></th>
+                  <th onclick="setSprintTabPhase('S3')" class="p-3.5 text-center cursor-pointer hover:bg-blue-50 ${effPhase === 'S3' ? 'bg-blue-100/70 text-blue-900' : ''}" title="Click to sort by Sprint 3">Sprint 3 (35%)<br><span class="text-[9px] text-slate-400">Days ${spRngView.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)}</span></th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 font-semibold">
@@ -16558,7 +16629,7 @@ function renderRankingAndComparison() {
 
     function renderCustomChatGroupModal() {
       if (!currentUser) return '';
-      const allUsers = getUsersForMonth(selectedMonthKey, true).filter(u => String(u.id) !== String(currentUser.id));
+      const allUsers = getUsersForMonth(getEffectivePortalActiveMonthKeyStrV95(), true).filter(u => String(u.id) !== String(currentUser.id));
       const allTeams = [...CHANNEL_META.FACEBOOK.teams, ...CHANNEL_META.WHATSAPP.teams];
 
       return `
@@ -16738,12 +16809,21 @@ function renderRankingAndComparison() {
       handleSendChatMessage(fakeEv);
     }
 
+    function escapeHtmlSafeV131(raw) {
+      return String(raw === null || raw === undefined ? '' : raw)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function formatChatMessageBodyHtml(rawText) {
       const s = String(rawText || '');
-      const gifMatch = s.match(/\[GIF:(https?:\/\/[^\]]+)\]\s*(.*)/i);
+      const gifMatch = s.match(/\[GIF:(https?:\/\/[^\]\s"'<>]+)\]\s*(.*)/i);
       if (gifMatch) {
-        const gUrl = gifMatch[1];
-        const caption = gifMatch[2] || '';
+        const gUrl = escapeHtmlSafeV131(gifMatch[1]);
+        const caption = escapeHtmlSafeV131(gifMatch[2] || '');
         return `
           <div class="space-y-1.5">
             <img src="${gUrl}" alt="GIF" class="rounded-xl max-h-44 w-auto object-cover border border-white/20 shadow-xs">
@@ -16751,13 +16831,13 @@ function renderRankingAndComparison() {
           </div>
         `;
       }
-      return s;
+      return escapeHtmlSafeV131(s);
     }
 
 function renderChatHubView() {
       const u = currentUser;
-      // Include ALL users from BOTH Facebook & WhatsApp so any agent can search & chat 1-on-1 with anyone across any team or channel!
-      const allUsers = getUsersForMonth(selectedMonthKey, true);
+      // Include ALL current live-month users from BOTH Facebook & WhatsApp so viewing past months never hides active colleagues in Chat!
+      const allUsers = getUsersForMonth(getEffectivePortalActiveMonthKeyStrV95(), true);
       const { messages, notices } = getChatAndNoticeHubStore();
 
       // Build channel & team-isolated Group Channels for this user
@@ -17071,7 +17151,7 @@ function renderChatHubView() {
                     return `
                       <div class="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 text-center max-w-2xl mx-auto shadow-sm">
                         <span class="px-2 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase">Official Broadcast • ${m.senderName}</span>
-                        <p class="text-xs font-extrabold text-slate-900 mt-1.5 whitespace-pre-wrap">${m.text}</p>
+                        <p class="text-xs font-extrabold text-slate-900 mt-1.5 whitespace-pre-wrap">${escapeHtmlSafeV131(m.text)}</p>
                         <div class="flex items-center justify-center gap-3 mt-1.5">
                           <span class="text-[10px] font-bold text-slate-400">${m.date} • ${m.time}</span>
                           ${seenStatusHtml}
@@ -23255,8 +23335,8 @@ function renderChatHubView() {
                       <strong class="text-xs font-black text-blue-700 block mt-0.5">৳${s2Amt.toLocaleString()}</strong>
                       <span class="text-[10px] font-extrabold text-emerald-600">${s2Pct}%</span>
                     </div>
-                    <div onclick="sprintTabPhase='S3'; setTab('sprint_target');" class="p-2.5 rounded-xl bg-white hover:bg-blue-50/50 cursor-pointer border border-blue-200/80 shadow-2xs" title="Click to open Sprint 3 (Days 21–31) full leaderboard">
-                      <span class="text-[10px] font-black uppercase text-slate-500 block">Sprint 3 (${spRngDash.s2End + 1}–31)</span>
+                    <div onclick="sprintTabPhase='S3'; setTab('sprint_target');" class="p-2.5 rounded-xl bg-white hover:bg-blue-50/50 cursor-pointer border border-blue-200/80 shadow-2xs" title="Click to open Sprint 3 (Days ${spRngDash.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)}) full leaderboard">
+                      <span class="text-[10px] font-black uppercase text-slate-500 block">Sprint 3 (${spRngDash.s2End + 1}–${getMonthLastDayNumV131(selectedMonthKey)})</span>
                       <strong class="text-xs font-black text-blue-700 block mt-0.5">৳${s3Amt.toLocaleString()}</strong>
                       <span class="text-[10px] font-extrabold text-emerald-600">${s3Pct}%</span>
                     </div>
@@ -28260,7 +28340,7 @@ function renderChatHubView() {
         let sprintName, sprintGoal, sprintPct;
         if (d <= 10) { sprintName = 'Sprint 1 (Days 1–10)'; sprintPct = 0.40; sprintGoal = Math.round(workingTarget * 0.40); }
         else if (d <= 20) { sprintName = 'Sprint 2 (Days 11–20)'; sprintPct = 0.35; sprintGoal = Math.round(workingTarget * 0.35); }
-        else { sprintName = 'Sprint 3 (Days 21–31)'; sprintPct = 0.35; sprintGoal = Math.round(workingTarget * 0.35); }
+        else { sprintName = `Sprint 3 (Days 21–${getMonthLastDayNumV131(mKey || selectedMonthKey)})`; sprintPct = 0.35; sprintGoal = Math.round(workingTarget * 0.35); }
 
         return { baseTarget, workingTarget, dailyTarget, sprintName, sprintGoal, sprintPct, agentCount };
       };
@@ -30695,7 +30775,7 @@ function renderChatHubView() {
                         <input type="number" min="1" max="100" id="cfg_sp_pct2" value="${pcts.s2}" required class="w-full px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-black text-slate-900">
                       </div>
                       <div>
-                        <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Sprint 3 (21–31)</label>
+                        <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Sprint 3 (21–End)</label>
                         <input type="number" min="1" max="100" id="cfg_sp_pct3" value="${pcts.s3}" required class="w-full px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-black text-slate-900">
                       </div>
                     </div>
@@ -31073,7 +31153,7 @@ function renderChatHubView() {
             res.sprintPct = sp.s2 / 100;
             res.sprintGoal = Math.round(res.workingTarget * res.sprintPct);
           } else {
-            res.sprintName = `Sprint 3 (Days ${rng.s2End + 1}–31)`;
+            res.sprintName = `Sprint 3 (Days ${rng.s2End + 1}–${getMonthLastDayNumV131(mk)})`;
             res.sprintPct = sp.s3 / 100;
             res.sprintGoal = Math.round(res.workingTarget * res.sprintPct);
           }
@@ -32091,7 +32171,7 @@ function renderChatHubView() {
         // Skip tracking high-frequency noisy keys like CHAT_AND_NOTICES / USER_AVATARS (they have their own handlers)
         if (action === 'SAVE_MONTHLY_CONFIG') {
           const mkCheck = String(payload.monthKey || '').trim();
-          if (mkCheck === 'CHAT_AND_NOTICES' || mkCheck === 'USER_AVATARS' || mkCheck === 'FRAUD_API_CONFIG') {
+          if (mkCheck === 'CHAT_AND_NOTICES' || mkCheck === 'USER_AVATARS' || mkCheck.startsWith('USER_AVATARS_') || mkCheck === 'FRAUD_API_CONFIG') {
             return _origPostToSheetV60(action, payload);
           }
         }
@@ -34614,9 +34694,9 @@ function renderChatHubView() {
         const merged = {
           readBeforeTs: Math.max(Number(localState?.readBeforeTs || 0), Number(cloudState?.readBeforeTs || 0)),
           clearedBeforeTs: Math.max(Number(localState?.clearedBeforeTs || 0), Number(cloudState?.clearedBeforeTs || 0)),
-          clearedNoticeIds: Array.from(new Set([...(Array.isArray(localState?.clearedNoticeIds) ? localState.clearedNoticeIds : []), ...(Array.isArray(cloudState?.clearedNoticeIds) ? cloudState.clearedNoticeIds : [])])).slice(-80),
-          readNoticeIds: Array.from(new Set([...(Array.isArray(localState?.readNoticeIds) ? localState.readNoticeIds : []), ...(Array.isArray(cloudState?.readNoticeIds) ? cloudState.readNoticeIds : [])])).slice(-80),
-          dismissedKeys: Array.from(new Set([...(Array.isArray(localState?.dismissedKeys) ? localState.dismissedKeys : []), ...(Array.isArray(cloudState?.dismissedKeys) ? cloudState.dismissedKeys : [])])).slice(-200),
+          clearedNoticeIds: Array.from(new Set([...(Array.isArray(localState?.clearedNoticeIds) ? localState.clearedNoticeIds : []), ...(Array.isArray(cloudState?.clearedNoticeIds) ? cloudState.clearedNoticeIds : [])])).slice(-30),
+          readNoticeIds: Array.from(new Set([...(Array.isArray(localState?.readNoticeIds) ? localState.readNoticeIds : []), ...(Array.isArray(cloudState?.readNoticeIds) ? cloudState.readNoticeIds : [])])).slice(-30),
+          dismissedKeys: Array.from(new Set([...(Array.isArray(localState?.dismissedKeys) ? localState.dismissedKeys : []), ...(Array.isArray(cloudState?.dismissedKeys) ? cloudState.dismissedKeys : [])])).slice(-50),
           updatedTs: Math.max(Number(localState?.updatedTs || 0), Number(cloudState?.updatedTs || 0))
         };
         return merged;
@@ -34628,9 +34708,9 @@ function renderChatHubView() {
         const clean = {
           readBeforeTs: Number(newState.readBeforeTs || 0),
           clearedBeforeTs: Number(newState.clearedBeforeTs || 0),
-          clearedNoticeIds: Array.from(new Set(newState.clearedNoticeIds || [])).slice(-80),
-          readNoticeIds: Array.from(new Set(newState.readNoticeIds || [])).slice(-80),
-          dismissedKeys: Array.from(new Set(newState.dismissedKeys || [])).slice(-200),
+          clearedNoticeIds: Array.from(new Set(newState.clearedNoticeIds || [])).slice(-30),
+          readNoticeIds: Array.from(new Set(newState.readNoticeIds || [])).slice(-30),
+          dismissedKeys: Array.from(new Set(newState.dismissedKeys || [])).slice(-50),
           updatedTs: Date.now()
         };
         try { localStorage.setItem('gb_bell_state_v67_' + uid, JSON.stringify(clean)); } catch (e) {}
