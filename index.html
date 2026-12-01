@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v132)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v133)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -454,6 +454,14 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      after V49 removes a deleted profile picture.
      (4) Pairs with appscript-v40.js (hydrates ACTIVE_PORTAL_MASTER_CFG_V11 from monthlyConfigs before
      1st-of-month 10:00 AM rollover tab creation so future custom/renamed teams are always preserved).
+   - AGENT 1-CLICK WHATSAPP COPY REPORT POP-UP AFTER DAILY SUBMIT (V133 — ZERO APPS SCRIPT CHANGES):
+     (1) Immediately after an Agent (role='agent' ONLY; never Admins/TLs/Supervisors) saves a Daily
+     Sales Report via submitModal, displays a clean Copy Report pop-up (#copySalesReportModalV133)
+     with exact plain-text WhatsApp format (Date, Channel [Facebook/WhatsApp], Lead handle, Order Qty,
+     Convert Ratio %, With Regards, Name : <Name> (<ID>) — NO Amount, NO '*'/'**' markdown symbols).
+     (2) Clicking 'Copy Report' copies to clipboard and closes the pop-up IMMEDIATELY (0ms, zero timer).
+     (3) Added 'copySalesReportModalV133' to isAnyModalOpen() so 3.5s background sync never closes it.
+     (4) Zero changes to DAILY_SALES_SUBMIT, fastSubmit=1, outbox queue, timers, formulas, or appscript-v40.js.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -1675,7 +1683,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
     function isAnyModalOpen() {
       if (notificationDropdownOpen || profileMenuDropdownOpen || window._openAgentActionMenuUidV128) return true;
-      const modalIds = ['markLeaveModal', 'submitModal', 'userModal', 'breakModal', 'editAttModal', 'productConfigModal', 'gradeConfigModal', 'confirmWarningModal', 'aiImportModal', 'logoutConfirmModal', 'announceModal', 'driveProdModal', 'noticeBoardModal', 'profilePicModal', 'chatDeleteModal', 'customChatGroupModal', 'changePasswordModal', 'sprintRewardsConfigModal', 'masterPortalSettingsModal', 'agentSwapRequestModal', 'moveReportDateModal', 'renameTeamModal', 'rosterAddModal'];
+      const modalIds = ['markLeaveModal', 'submitModal', 'userModal', 'breakModal', 'editAttModal', 'productConfigModal', 'gradeConfigModal', 'confirmWarningModal', 'aiImportModal', 'logoutConfirmModal', 'announceModal', 'driveProdModal', 'noticeBoardModal', 'profilePicModal', 'chatDeleteModal', 'customChatGroupModal', 'changePasswordModal', 'sprintRewardsConfigModal', 'masterPortalSettingsModal', 'agentSwapRequestModal', 'moveReportDateModal', 'renameTeamModal', 'rosterAddModal', 'copySalesReportModalV133'];
       return modalIds.some(id => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
@@ -4283,6 +4291,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         </div>
         ${(hasFeatureAccess(u, 'feat_manage_all_sales') || hasFeatureAccess(u, 'feat_submit_own_sales')) ? renderSubmitModal() : ''}
         ${u.role === 'agent' ? renderBreakModal() : ''}
+        ${u.role === 'agent' ? renderCopySalesReportModalV133() : ''}
         ${hasFeatureAccess(u, 'feat_manage_attendance') ? renderEditAttendanceModal() : ''}
         ${hasFeatureAccess(u, 'feat_manage_users') ? renderUserModal() : ''}
         ${hasFeatureAccess(u, 'feat_edit_products') ? renderProductConfigModal() : ''}
@@ -13743,6 +13752,116 @@ function renderRankingAndComparison() {
 
     function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
+
+    // V133: Agent-Only Instant WhatsApp Copy Report Pop-Up (Zero Timers, Both Channels, Plain Text, No Amount)
+    function formatShortReportDateV133(dateStr) {
+      const clean = String(dateStr || '').replace(/^'/, '').trim();
+      const parts = clean.split('/');
+      if (parts.length === 3) {
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const mIdx = parseInt(parts[1], 10) - 1;
+        const yy = String(parts[2] || '').slice(-2);
+        if (mIdx >= 0 && mIdx < 12) return `${parts[0]} ${months[mIdx]} ${yy}`;
+      }
+      return clean;
+    }
+
+    function buildAgentWhatsappReportTextV133(entry, targetAgent) {
+      const safeEntry = entry || {};
+      const dateTxt = formatShortReportDateV133(safeEntry.date || getTodayFormatted());
+      const rawTeam = safeEntry.team || (targetAgent && targetAgent.team) || (currentUser && currentUser.team) || '';
+      const chLabel = getChannelForTeam(rawTeam) === 'WHATSAPP' ? 'WhatsApp' : 'Facebook';
+      const leadsNum = Number(safeEntry.leads) || 0;
+      const ordersNum = Number(safeEntry.orders) || 0;
+      const ratioStr = leadsNum > 0 ? ((ordersNum / leadsNum) * 100).toFixed(2) + '%' : '0.00%';
+      const agentName = String((targetAgent && targetAgent.name) || safeEntry.userName || (currentUser && currentUser.name) || '').trim();
+      const agentId = String(safeEntry.userId || (targetAgent && targetAgent.id) || (currentUser && currentUser.id) || '').trim();
+      return [
+        `Date: ${dateTxt}`,
+        `Channel: ${chLabel}`,
+        `Lead handle: ${leadsNum}`,
+        `Order Qty: ${ordersNum}`,
+        `Convert Ratio: ${ratioStr}`,
+        '',
+        'With Regards,',
+        `Name : ${agentName} (${agentId})`
+      ].join('\n');
+    }
+
+    function renderCopySalesReportModalV133() {
+      return `
+        <div id="copySalesReportModalV133" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[85] flex items-center justify-center p-4">
+          <div class="modal-card-anim bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-200">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg shrink-0 shadow-xs">
+                  <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <div>
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-700">Report Saved</span>
+                  <h3 class="text-base font-black text-slate-900 mt-0.5">Copy Report for WhatsApp</h3>
+                </div>
+              </div>
+              <button type="button" onclick="closeModal('copySalesReportModalV133')" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 mb-5">
+              <pre id="copySalesReportPreviewV133" class="text-xs font-bold text-slate-800 whitespace-pre-wrap font-sans leading-relaxed m-0 select-all"></pre>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5">
+              <button type="button" onclick="closeModal('copySalesReportModalV133')" class="px-4 py-2.5 text-xs font-extrabold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                Close
+              </button>
+              <button type="button" onclick="handleCopyAgentReportNowV133()" class="px-5 py-2.5 text-xs font-extrabold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-xl shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer">
+                <i class="fa-regular fa-copy"></i> Copy Report
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openCopySalesReportModalV133(entry, targetAgent) {
+      if (!currentUser || currentUser.role !== 'agent') return;
+      const reportText = buildAgentWhatsappReportTextV133(entry, targetAgent);
+      window._lastAgentSubmittedReportCopyTextV133 = reportText;
+      const preEl = document.getElementById('copySalesReportPreviewV133');
+      if (preEl) preEl.textContent = reportText;
+      openModal('copySalesReportModalV133');
+    }
+
+    function handleCopyAgentReportNowV133() {
+      const txt = String(window._lastAgentSubmittedReportCopyTextV133 || '');
+      if (!txt) {
+        closeModal('copySalesReportModalV133');
+        return;
+      }
+      const copyFallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, txt.length);
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (eFb) {}
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(txt).catch(copyFallback);
+      } else {
+        copyFallback();
+      }
+      closeModal('copySalesReportModalV133');
+      showPortalToast('Report Copied!', 'Paste directly into WhatsApp to share.', 'success');
+    }
 
     let lastSelectedAgentId = null;
 
@@ -34082,6 +34201,9 @@ function renderChatHubView() {
         closeModal('submitModal');
         window.setSubmitModalStateV65('IDLE');
         renderAppLayout();
+        if (currentUser && currentUser.role === 'agent' && !String(cleanD).startsWith('MONTHLY_PROD_')) {
+          openCopySalesReportModalV133(entry, targetAgent);
+        }
         setTimeout(() => fetchFromSheet(true), 1500);
       };
     } catch (errV65) {
