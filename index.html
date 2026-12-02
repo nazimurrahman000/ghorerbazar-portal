@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v139)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v141)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -502,6 +502,22 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      Updated V27/V31 DO Submissions sub-tab button anchor and V41 table-header CSV button anchor to match
      V138's renamed Leave/Swap Log strings so both the '⚠️ Day Off (DO) Submissions' tab and the Leave/Swap
      Log 'Download CSV' button render 100% intact.
+   - TL-ONLY MULTI-DAY SWAP (RANGE) & SWAP-AWARE CHAINED SWAP (V140 — ZERO APPS SCRIPT CHANGES):
+     (1) Added window.getEffectiveShiftForSwapFormV140(empId, dateStr) resolving active shifts across
+     LEAVE_RECORDS_ (Day Off Swap), SHIFT_TIME_SWAPS_, DUTY_SWAPS_, and Roster fallback — enabling clean
+     chained 3-person swaps (e.g., Faruque <-> Soad then Faruque <-> Abu Sayed) without breaking earlier
+     swaps, and showing true active shifts in both TL/Admin and Agent Swap Request modals.
+     (2) Hardened V52 removeLeaveRecordEntry so deleting a chained Shift Swap only removes the partner's
+     entry when both records mutually point to each other.
+     (3) Added TL/Admin-exclusive 'Single Day | Multi-Day (Range)' toggle (max 7 days) inside Shift Swap
+     with automatic Day-by-Day Before -> After preview table, auto-paired Day Off Swaps, and single-batch
+     cloud sync across SHIFT_TIME_SWAPS_, DUTY_SWAPS_, DO_APPROVED_DUTIES_ & LEAVE_RECORDS_ (Agent panel
+     remains strictly 1-day only to prevent accidental multi-day mistakes).
+   - LIVE +5% WORKING TARGET PREVIEW IN GRADE TARGET MODAL (V141 — ZERO APPS SCRIPT CHANGES):
+     Added zero-rerender window.onGradeBaseTargetInputV141(gradeKey, rawVal) inside gradeConfigModal so
+     typing any Actual Base Target immediately recalculates & updates the green 'Portal Working (+X%)'
+     preview in real time via calcWorkingTargetFromBase() (respects custom channel buffer % and keeps V59
+     label replacement, save confirmation, and Google Sheets sync 100% untouched).
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -27010,8 +27026,10 @@ function renderChatHubView() {
           const partnerId = document.getElementById('leaveModalSwapPartnerId')?.value || '';
           const partnerAg = partnerId ? allUsers.find(u => String(u.id) === String(partnerId)) : null;
 
-          const primaryOrigShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(primaryAg.id, dateStr)) || '7:00 AM';
-          const partnerOrigShift = (partnerAg && window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerAg.id, dateStr)) || '3:00 PM';
+          const primaryOrigShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(primaryAg.id, dateStr).shift)
+            || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(primaryAg.id, dateStr)) || '7:00 AM';
+          const partnerOrigShift = (partnerAg && window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(partnerAg.id, dateStr).shift)
+            || (partnerAg && window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerAg.id, dateStr)) || '3:00 PM';
 
           const primaryNewShift = document.getElementById('leaveModalPrimaryNewShift')?.value || '3:00 PM';
           const partnerNewShift = document.getElementById('leaveModalPartnerNewShift')?.value || primaryOrigShift;
@@ -27086,7 +27104,10 @@ function renderChatHubView() {
           const sw = configs[shiftSwapKey][mapKey];
           configs[shiftSwapKey][mapKey] = { isRemoved: true, updatedTs: Date.now() };
           if (sw && sw.partnerId && configs[shiftSwapKey][`${sw.partnerId}_${dateStr}`]) {
-            configs[shiftSwapKey][`${sw.partnerId}_${dateStr}`] = { isRemoved: true, updatedTs: Date.now() };
+            const partnerRecV140 = configs[shiftSwapKey][`${sw.partnerId}_${dateStr}`];
+            if (!partnerRecV140.partnerId || String(partnerRecV140.partnerId).trim() === String(userId).trim()) {
+              configs[shiftSwapKey][`${sw.partnerId}_${dateStr}`] = { isRemoved: true, updatedTs: Date.now() };
+            }
           }
           setStored('monthly_configs', configs);
           postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: shiftSwapKey, configJson: JSON.stringify(configs[shiftSwapKey]) }).catch(() => {});
@@ -27449,12 +27470,179 @@ function renderChatHubView() {
       // 2. PRE-SELECT CLICKED AGENT & THEIR ROSTER SHIFT FIRST, THEN SWAP PARTNER & SHIFT
       // -----------------------------------------------------------------------
       window._shiftSwapScopeV137 = 'PAIR'; // 'SINGLE' | 'PAIR'
+      window._shiftSwapRangeModeV140 = 'SINGLE_DAY'; // 'SINGLE_DAY' | 'MULTI_DAY' (TL/Admin ONLY!)
+
+      // V140: Swap-Aware Active Shift Resolver (reads LEAVE_RECORDS_ DO Swap, SHIFT_TIME_SWAPS_, DUTY_SWAPS_, then Roster)
+      // Enables seamless Chained Swaps (e.g., Faruque <-> Soad then Faruque <-> Abu Sayed on the same day!)
+      window.getEffectiveShiftForSwapFormV140 = function(empId, dateStr) {
+        const uid = String(empId || '').trim();
+        const cleanD = String(dateStr || '').replace(/^'/, '').trim();
+        const baseShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(uid, cleanD)) || '3:00 PM';
+        if (!uid || !cleanD || cleanD.length !== 10) return { shift: baseShift, isSwapped: false, baseShift };
+        const mk = cleanD.substring(3) || selectedMonthKey;
+        try {
+          if (typeof getLeaveRecordsStoreForMonth === 'function') {
+            const lvMap = getLeaveRecordsStoreForMonth(mk) || {};
+            const lv = lvMap[`${uid}_${cleanD}`];
+            if (lv && !lv.isRemoved && String(lv.leaveType || '').trim() === 'Extra Day Off') {
+              return { shift: 'DO', isSwapped: true, baseShift };
+            }
+          }
+          if (typeof window.getSameDayShiftSwapsStoreForMonth === 'function') {
+            const shMap = window.getSameDayShiftSwapsStoreForMonth(mk) || {};
+            const sw = shMap[`${uid}_${cleanD}`];
+            if (sw && !sw.isRemoved && sw.newShift) {
+              return { shift: String(sw.newShift).trim(), isSwapped: true, baseShift };
+            }
+          }
+          if (typeof window.getDutySwapsStoreForMonth === 'function') {
+            const dMap = window.getDutySwapsStoreForMonth(mk) || {};
+            const dKeys = Object.keys(dMap);
+            for (let i = 0; i < dKeys.length; i++) {
+              const dsw = dMap[dKeys[i]];
+              if (dsw && !dsw.isRemoved && String(dsw.workingUserId || '').trim() === uid && String(dsw.coveredDate || '').trim() === cleanD && dsw.coveredShift) {
+                return { shift: String(dsw.coveredShift).trim(), isSwapped: true, baseShift };
+              }
+            }
+          }
+        } catch (eEffSw140) {}
+        return { shift: baseShift, isSwapped: false, baseShift };
+      };
+
+      window.addDaysToInputDateV140 = function(isoStr, addDays) {
+        if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return isoStr || '';
+        const p = isoStr.split('-').map(Number);
+        const dt = new Date(p[0], p[1] - 1, p[2] + Number(addDays || 0));
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      };
+
+      window.buildMultiDaySwapPlanV140 = function(ag1, ag2, startIso, endIso) {
+        if (!ag1 || !ag2 || String(ag1.id) === String(ag2.id)) {
+          return { error: 'Please select a valid 2nd partner agent to swap schedules with.' };
+        }
+        if (!startIso || !endIso || !/^\d{4}-\d{2}-\d{2}$/.test(startIso) || !/^\d{4}-\d{2}-\d{2}$/.test(endIso)) {
+          return { error: 'Please select both From Date and To Date.' };
+        }
+        const sp = startIso.split('-').map(Number);
+        const ep = endIso.split('-').map(Number);
+        const startDt = new Date(sp[0], sp[1] - 1, sp[2]);
+        const endDt = new Date(ep[0], ep[1] - 1, ep[2]);
+        if (isNaN(startDt.getTime()) || isNaN(endDt.getTime()) || endDt < startDt) {
+          return { error: 'To Date must be on or after From Date.' };
+        }
+        const totalDays = Math.round((endDt.getTime() - startDt.getTime()) / 86400000) + 1;
+        if (totalDays > 7) {
+          return { error: `Selected ${totalDays} days — Multi-Day Swap allows up to 7 days at once for safety.` };
+        }
+
+        const dayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const days = [];
+        const shiftSwapDays = [];
+        const ag1DoDays = [];
+        const ag2DoDays = [];
+
+        for (let i = 0; i < totalDays; i++) {
+          const cur = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + i);
+          const dStr = `${String(cur.getDate()).padStart(2, '0')}/${String(cur.getMonth() + 1).padStart(2, '0')}/${cur.getFullYear()}`;
+          const dayName = dayShort[cur.getDay()];
+          const s1Info = window.getEffectiveShiftForSwapFormV140(ag1.id, dStr);
+          const s2Info = window.getEffectiveShiftForSwapFormV140(ag2.id, dStr);
+          const s1 = s1Info.shift;
+          const s2 = s2Info.shift;
+          const isDo1 = s1.toUpperCase() === 'DO';
+          const isDo2 = s2.toUpperCase() === 'DO';
+
+          if (s1.toUpperCase() === s2.toUpperCase()) {
+            days.push({ dateStr: dStr, dayName, s1, s2, new1: s1, new2: s2, kind: 'SAME' });
+          } else if (!isDo1 && !isDo2) {
+            const item = { dateStr: dStr, dayName, s1, s2, new1: s2, new2: s1, kind: 'SHIFT' };
+            days.push(item);
+            shiftSwapDays.push(item);
+          } else if (isDo1 && !isDo2) {
+            const item = { dateStr: dStr, dayName, s1, s2, new1: s2, new2: 'DO', kind: 'DO_SWAP', otherShift: s2 };
+            days.push(item);
+            ag1DoDays.push(item);
+          } else {
+            const item = { dateStr: dStr, dayName, s1, s2, new1: 'DO', new2: s1, kind: 'DO_SWAP', otherShift: s1 };
+            days.push(item);
+            ag2DoDays.push(item);
+          }
+        }
+
+        const doSwapActions = [];
+        const pairCnt = Math.min(ag1DoDays.length, ag2DoDays.length);
+        for (let k = 0; k < pairCnt; k++) {
+          const d1 = ag1DoDays[k]; // ag1 was DO, ag2 worked d1.otherShift
+          const d2 = ag2DoDays[k]; // ag2 was DO, ag1 worked d2.otherShift
+          doSwapActions.push({
+            swapMode: 'SELF',
+            offUser: ag1,
+            offDate: d2.dateStr,
+            workingUser: ag1,
+            coveredDate: d1.dateStr,
+            coveredShift: d1.otherShift,
+            partnerName: ag2.name
+          });
+          doSwapActions.push({
+            swapMode: 'SELF',
+            offUser: ag2,
+            offDate: d1.dateStr,
+            workingUser: ag2,
+            coveredDate: d2.dateStr,
+            coveredShift: d2.otherShift,
+            partnerName: ag1.name
+          });
+        }
+        for (let k = pairCnt; k < ag1DoDays.length; k++) {
+          const d1 = ag1DoDays[k];
+          doSwapActions.push({
+            swapMode: 'TEAMMATE',
+            offUser: ag2,
+            offDate: d1.dateStr,
+            workingUser: ag1,
+            coveredDate: d1.dateStr,
+            coveredShift: d1.otherShift,
+            partnerName: ag1.name
+          });
+        }
+        for (let k = pairCnt; k < ag2DoDays.length; k++) {
+          const d2 = ag2DoDays[k];
+          doSwapActions.push({
+            swapMode: 'TEAMMATE',
+            offUser: ag1,
+            offDate: d2.dateStr,
+            workingUser: ag2,
+            coveredDate: d2.dateStr,
+            coveredShift: d2.otherShift,
+            partnerName: ag2.name
+          });
+        }
+
+        return { totalDays, days, shiftSwapDays, doSwapActions };
+      };
+
+      window.setShiftSwapRangeModeV140 = function(rangeMode) {
+        window._shiftSwapRangeModeV140 = (rangeMode === 'MULTI_DAY') ? 'MULTI_DAY' : 'SINGLE_DAY';
+        if (window._shiftSwapRangeModeV140 === 'MULTI_DAY') {
+          window._shiftSwapScopeV137 = 'PAIR';
+          const startEl = document.getElementById('leaveModalDateInput');
+          const endEl = document.getElementById('leaveModalEndDateInputV140');
+          if (startEl && endEl) {
+            if (!endEl.value || endEl.value < startEl.value) {
+              endEl.value = window.addDaysToInputDateV140(startEl.value, 4);
+            }
+          }
+        }
+        window.syncLeaveModalVisualsV137();
+      };
 
       window.syncLeaveModalVisualsV137 = function() {
         const typeVal = document.getElementById('leaveModalTypeSelect')?.value || 'Casual Leave';
         const modeVal = document.getElementById('leaveModalSwapMode')?.value || 'SAME_DAY_SHIFT';
         const isSwap = typeVal === 'Extra Day Off';
         const activeTabKey = !isSwap ? 'LEAVE' : (modeVal === 'SAME_DAY_SHIFT' ? 'SHIFT' : 'DO_SWAP');
+        const hasQuickTabs = Boolean(document.getElementById('leaveModalQuickTabsV137'));
+        const isMultiDay = hasQuickTabs && activeTabKey === 'SHIFT' && window._shiftSwapRangeModeV140 === 'MULTI_DAY';
 
         // 1. Top 3 Quick Mode Tab Buttons
         const tabIds = { SHIFT: 'leaveTabBtnShiftV137', DO_SWAP: 'leaveTabBtnDoV137', LEAVE: 'leaveTabBtnLeaveV137' };
@@ -27469,12 +27657,20 @@ function renderChatHubView() {
           btn.className = `py-2 px-2.5 rounded-xl text-[11px] font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${k === activeTabKey ? tabColors[k] : 'text-slate-600 hover:bg-slate-200/70'}`;
         });
 
-        // 2. Leave Type dropdown visibility (visible only in Leave/Absent tab for TLs; always visible for Agents)
+        // 2. Leave Type dropdown & Multi-Day End Date visibility
         const typeWrap = document.getElementById('leaveModalTypeWrapV137');
-        const hasQuickTabs = Boolean(document.getElementById('leaveModalQuickTabsV137'));
+        const dateWrap = document.getElementById('leaveModalDateWrapV137');
+        const endDateWrap = document.getElementById('leaveModalEndDateWrapV140');
         if (typeWrap && hasQuickTabs) {
           if (activeTabKey === 'LEAVE') typeWrap.classList.remove('hidden');
           else typeWrap.classList.add('hidden');
+        }
+        if (endDateWrap) {
+          if (isMultiDay) endDateWrap.classList.remove('hidden');
+          else endDateWrap.classList.add('hidden');
+        }
+        if (dateWrap && hasQuickTabs) {
+          dateWrap.className = isMultiDay ? '' : 'sm:col-span-2';
         }
 
         // 3. Date field crystal-clear dynamic label
@@ -27483,7 +27679,9 @@ function renderChatHubView() {
           if (activeTabKey === 'DO_SWAP') {
             dateLbl.innerHTML = `<i class="fa-solid fa-calendar-xmark text-amber-600 mr-1"></i>Taking OFF Date (ছুটির তারিখ)`;
           } else if (activeTabKey === 'SHIFT') {
-            dateLbl.innerHTML = `<i class="fa-regular fa-calendar text-teal-600 mr-1"></i>Shift Date`;
+            dateLbl.innerHTML = isMultiDay
+              ? `<i class="fa-regular fa-calendar text-teal-600 mr-1"></i>From Date (শুরুর তারিখ)`
+              : `<i class="fa-regular fa-calendar text-teal-600 mr-1"></i>Shift Date`;
           } else {
             dateLbl.innerHTML = `<i class="fa-regular fa-calendar text-rose-600 mr-1"></i>Leave / Absent Date`;
           }
@@ -27491,6 +27689,7 @@ function renderChatHubView() {
 
         // 4. Smart Swap Box & sub-sections
         const swapBox = document.getElementById('leaveModalSmartSwapBox');
+        const rangeModeWrap = document.getElementById('leaveModalRangeModeWrapV140');
         const shiftScopeWrap = document.getElementById('leaveModalShiftScopeWrapV137');
         const doSubModeWrap = document.getElementById('leaveModalDoSubModeWrapV137');
         const mateWrap = document.getElementById('leaveModalSwapPartnerWrap');
@@ -27505,21 +27704,36 @@ function renderChatHubView() {
 
         if (isSwap) {
           if (modeVal === 'SAME_DAY_SHIFT') {
-            if (shiftScopeWrap) shiftScopeWrap.classList.remove('hidden');
+            if (rangeModeWrap) rangeModeWrap.classList.remove('hidden');
             if (doSubModeWrap) doSubModeWrap.classList.add('hidden');
-            if (sameDayFields) sameDayFields.classList.remove('hidden');
             if (doDateFields) doDateFields.classList.add('hidden');
-            const isSingle = window._shiftSwapScopeV137 === 'SINGLE';
-            if (mateWrap) {
-              if (isSingle) mateWrap.classList.add('hidden');
-              else mateWrap.classList.remove('hidden');
+
+            const bOne = document.getElementById('rangeModeBtnSingleV140');
+            const bMulti = document.getElementById('rangeModeBtnMultiV140');
+            if (bOne) bOne.className = `py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${!isMultiDay ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
+            if (bMulti) bMulti.className = `py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${isMultiDay ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
+
+            if (isMultiDay) {
+              if (shiftScopeWrap) shiftScopeWrap.classList.add('hidden');
+              if (sameDayFields) sameDayFields.classList.add('hidden');
+              if (mateWrap) mateWrap.classList.remove('hidden');
+              if (mateLbl) mateLbl.textContent = 'Swap Schedules With (2nd Agent — Required)';
+            } else {
+              if (shiftScopeWrap) shiftScopeWrap.classList.remove('hidden');
+              if (sameDayFields) sameDayFields.classList.remove('hidden');
+              const isSingle = window._shiftSwapScopeV137 === 'SINGLE';
+              if (mateWrap) {
+                if (isSingle) mateWrap.classList.add('hidden');
+                else mateWrap.classList.remove('hidden');
+              }
+              if (mateLbl) mateLbl.textContent = 'Swap Partner (2nd Agent)';
+              const bPair = document.getElementById('shiftScopeBtnPairV137');
+              const bSingle = document.getElementById('shiftScopeBtnSingleV137');
+              if (bPair) bPair.className = `py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${!isSingle ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
+              if (bSingle) bSingle.className = `py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${isSingle ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
             }
-            if (mateLbl) mateLbl.textContent = 'Swap Partner (2nd Agent)';
-            const bPair = document.getElementById('shiftScopeBtnPairV137');
-            const bSingle = document.getElementById('shiftScopeBtnSingleV137');
-            if (bPair) bPair.className = `py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${!isSingle ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
-            if (bSingle) bSingle.className = `py-1.5 px-2.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${isSingle ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
           } else {
+            if (rangeModeWrap) rangeModeWrap.classList.add('hidden');
             if (shiftScopeWrap) shiftScopeWrap.classList.add('hidden');
             if (doSubModeWrap) doSubModeWrap.classList.remove('hidden');
             if (sameDayFields) sameDayFields.classList.add('hidden');
@@ -27541,7 +27755,9 @@ function renderChatHubView() {
         const subBtn = document.getElementById('leaveModalSubmitBtnV137');
         if (subBtn) {
           if (activeTabKey === 'SHIFT') {
-            subBtn.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i> Save Shift Change & Sync`;
+            subBtn.innerHTML = isMultiDay
+              ? `<i class="fa-solid fa-layer-group"></i> Save Multi-Day Swap & Sync`
+              : `<i class="fa-solid fa-arrows-rotate"></i> Save Shift Change & Sync`;
             subBtn.className = 'px-5 py-2.5 text-xs font-black text-white bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer';
           } else if (activeTabKey === 'DO_SWAP') {
             subBtn.innerHTML = `<i class="fa-solid fa-calendar-check"></i> Save DO Swap & Sync`;
@@ -27598,8 +27814,13 @@ function renderChatHubView() {
       window.onLeaveModalAgentOrDateChangeV53 = function() {
         const agId = document.getElementById('leaveModalAgentSelect')?.value || pendingLeaveModalContext?.userId || currentUser?.id;
         const rawDate = document.getElementById('leaveModalDateInput')?.value;
+        const endDateEl = document.getElementById('leaveModalEndDateInputV140');
+        if (endDateEl && rawDate && (!endDateEl.value || endDateEl.value < rawDate)) {
+          endDateEl.value = window.addDaysToInputDateV140(rawDate, 4);
+        }
         const dStr = inputValToDateStr(rawDate);
-        const origShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(agId, dStr)) || '7:00 AM';
+        const effInfo = window.getEffectiveShiftForSwapFormV140(agId, dStr);
+        const origShift = effInfo.shift || '7:00 AM';
 
         const curShiftEl = document.getElementById('leaveModalAgentCurrentRosterShift');
         if (curShiftEl) {
@@ -27607,7 +27828,7 @@ function renderChatHubView() {
         }
         const badgeEl = document.getElementById('leaveModalRosterShiftBadgeV137');
         if (badgeEl) {
-          badgeEl.textContent = origShift;
+          badgeEl.textContent = effInfo.isSwapped ? `${origShift} (🔄 Swapped)` : origShift;
           badgeEl.className = origShift.toUpperCase() === 'DO'
             ? 'px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black'
             : (origShift.toUpperCase().includes('NIGHT')
@@ -27615,7 +27836,7 @@ function renderChatHubView() {
               : 'px-2.5 py-1 rounded-lg bg-blue-100 text-blue-900 border border-blue-200 text-xs font-black');
         }
 
-        // Populate Swap Partner dropdown with each teammate's Roster shift on that date!
+        // Populate Swap Partner dropdown with each teammate's ACTIVE (swap-aware) shift on that date!
         const partnerSel = document.getElementById('leaveModalSwapPartnerId');
         if (partnerSel) {
           const prevPartner = partnerSel.value;
@@ -27627,8 +27848,9 @@ function renderChatHubView() {
             .sort((a, b) => (normalizeTeamNameAlias(a.team) === primaryTeam ? 0 : 1) - (normalizeTeamNameAlias(b.team) === primaryTeam ? 0 : 1));
 
           partnerSel.innerHTML = `<option value="">-- Select Partner Agent --</option>` + sortedMates.map(a => {
-            const mShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(a.id, dStr)) || '3:00 PM';
-            return `<option value="${a.id}" data-shift="${mShift}">${a.name} (${a.id} • Roster: ${mShift})</option>`;
+            const mInfo = window.getEffectiveShiftForSwapFormV140(a.id, dStr);
+            const mShift = mInfo.shift || '3:00 PM';
+            return `<option value="${a.id}" data-shift="${mShift}">${a.name} (${a.id} • ${mInfo.isSwapped ? '🔄 Active' : 'Shift'}: ${mShift})</option>`;
           }).join('');
           if (window._shiftSwapScopeV137 !== 'SINGLE' && prevPartner && sortedMates.some(a => String(a.id) === String(prevPartner))) {
             partnerSel.value = prevPartner;
@@ -27643,7 +27865,7 @@ function renderChatHubView() {
         const dStr = inputValToDateStr(rawDate);
         if (partnerId) {
           window._shiftSwapScopeV137 = 'PAIR';
-          const partnerShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerId, dStr)) || '3:00 PM';
+          const partnerShift = window.getEffectiveShiftForSwapFormV140(partnerId, dStr).shift || '3:00 PM';
           const newShiftEl = document.getElementById('leaveModalPrimaryNewShift');
           if (newShiftEl && partnerShift && partnerShift !== 'DO') {
             newShiftEl.value = partnerShift;
@@ -27665,11 +27887,68 @@ function renderChatHubView() {
         const partnerId = document.getElementById('leaveModalSwapPartnerId')?.value;
         const partnerObj = partnerId ? allAgents.find(a => String(a.id) === String(partnerId)) : null;
         const partnerName = partnerObj ? partnerObj.name : '';
-        const dateStr = inputValToDateStr(document.getElementById('leaveModalDateInput')?.value);
+        const rawStartIso = document.getElementById('leaveModalDateInput')?.value || '';
+        const rawEndIso = document.getElementById('leaveModalEndDateInputV140')?.value || rawStartIso;
+        const dateStr = inputValToDateStr(rawStartIso);
         const dateDisp = cleanDisplayDate(dateStr);
         const covDateStr = inputValToDateStr(document.getElementById('leaveModalSwapCoveredDate')?.value) || dateStr;
         const covDateDisp = cleanDisplayDate(covDateStr);
         const covShift = document.getElementById('leaveModalSwapShift')?.value || '3:00 PM';
+        const hasQuickTabs = Boolean(document.getElementById('leaveModalQuickTabsV137'));
+        const isMultiDay = hasQuickTabs && modeVal === 'SAME_DAY_SHIFT' && window._shiftSwapRangeModeV140 === 'MULTI_DAY';
+
+        if (isMultiDay) {
+          if (!partnerObj) {
+            helpBox.innerHTML = `<div class="text-[11px] font-bold text-teal-800"><i class="fa-solid fa-circle-info mr-1"></i>Select a <strong>2nd Agent</strong> above to preview the full day-by-day Shift + Day Off swap plan (up to 7 days).</div>`;
+            return;
+          }
+          const plan = window.buildMultiDaySwapPlanV140(agObj, partnerObj, rawStartIso, rawEndIso);
+          if (plan.error) {
+            helpBox.innerHTML = `<div class="text-[11px] font-black text-rose-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${plan.error}</div>`;
+            return;
+          }
+          const rowsHtml = plan.days.map(d => {
+            const tag = d.kind === 'SAME'
+              ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-black">Same</span>`
+              : (d.kind === 'DO_SWAP'
+                ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-black">DO Swap</span>`
+                : `<span class="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[9px] font-black">Shift</span>`);
+            return `
+              <tr class="border-t border-slate-100">
+                <td class="py-1 pr-2 font-black text-slate-800 whitespace-nowrap">${cleanDisplayDate(d.dateStr).slice(0, 6)} <span class="text-slate-400">(${d.dayName})</span></td>
+                <td class="py-1 pr-2 font-bold ${d.kind === 'SAME' ? 'text-slate-400' : 'text-slate-800'}">${d.s1} → <span class="${d.new1 === 'DO' ? 'text-amber-700' : 'text-teal-700'} font-black">${d.new1}</span></td>
+                <td class="py-1 pr-2 font-bold ${d.kind === 'SAME' ? 'text-slate-400' : 'text-slate-800'}">${d.s2} → <span class="${d.new2 === 'DO' ? 'text-amber-700' : 'text-teal-700'} font-black">${d.new2}</span></td>
+                <td class="py-1 text-right">${tag}</td>
+              </tr>
+            `;
+          }).join('');
+          const ag1Short = String(agName).split(' ')[0];
+          const ag2Short = String(partnerName).split(' ')[0];
+          const totalOps = plan.shiftSwapDays.length + plan.doSwapActions.length;
+          helpBox.innerHTML = `
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-black uppercase text-teal-800"><i class="fa-solid fa-layer-group mr-1"></i>${plan.totalDays}-Day Schedule Swap Preview</span>
+                <span class="px-2 py-0.5 rounded-md bg-teal-600 text-white text-[9px] font-black">${plan.shiftSwapDays.length} Shift + ${plan.doSwapActions.length} DO Swap</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-[10px]">
+                  <thead class="text-[9px] font-black uppercase text-slate-500">
+                    <tr>
+                      <th class="pb-1 pr-2">Date</th>
+                      <th class="pb-1 pr-2">${ag1Short}</th>
+                      <th class="pb-1 pr-2">${ag2Short}</th>
+                      <th class="pb-1 text-right">Type</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>
+              ${totalOps === 0 ? `<div class="text-[10px] font-black text-amber-700">Both agents already have identical shifts across these dates.</div>` : `<div class="text-[10px] font-bold text-slate-500"><i class="fa-solid fa-bolt text-amber-500 mr-1"></i>All Shift Swaps & DO Swaps will sync automatically in 1 click (zero false DO warnings).</div>`}
+            </div>
+          `;
+          return;
+        }
 
         if (modeVal === 'SAME_DAY_SHIFT') {
           const isSingle = window._shiftSwapScopeV137 === 'SINGLE' || !partnerObj;
@@ -27678,13 +27957,13 @@ function renderChatHubView() {
               <div class="space-y-1">
                 <div class="text-[10px] font-black uppercase text-teal-800"><i class="fa-solid fa-eye mr-1"></i>Before → After Preview (${dateDisp})</div>
                 <div class="text-[11px] font-bold text-slate-800">• <strong>${agName}:</strong> ${curShift} → <span class="text-teal-700 font-black">${newShift}</span></div>
-                <div class="text-[10px] font-bold text-slate-500">Only ${agName}'s shift changes on ${dateDisp}. Ideal for 3-person rotations.</div>
+                <div class="text-[10px] font-bold text-slate-500">Only ${agName}'s shift changes on ${dateDisp}.</div>
               </div>
             `;
           } else {
-            const pOrig = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerObj.id, dateStr)) || '3:00 PM';
+            const pOrig = window.getEffectiveShiftForSwapFormV140(partnerObj.id, dateStr).shift || '3:00 PM';
             const doWarn = (curShift.toUpperCase() === 'DO' || pOrig.toUpperCase() === 'DO')
-              ? `<div class="text-[10px] font-black text-amber-700 mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>One of them has Roster DO on ${dateDisp} — for Day-Off swaps, use the <strong>DO Swap</strong> tab.</div>`
+              ? `<div class="text-[10px] font-black text-amber-700 mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>One of them has DO on ${dateDisp} — for Day-Off swaps, use <strong>DO Swap</strong> or <strong>Multi-Day (Range)</strong>.</div>`
               : '';
             helpBox.innerHTML = `
               <div class="space-y-1">
@@ -27724,7 +28003,8 @@ function renderChatHubView() {
         const ctx = pendingLeaveModalContext || { userId: currentUser.id, userName: currentUser.name, team: currentUser.team, date: getTodayFormatted() };
         const allAgents = getEditableSalesAgentsForActor(selectedMonthKey);
         const canManageAll = hasFeatureAccess(currentUser, 'feat_manage_all_sales');
-        const initRosterShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(ctx.userId, ctx.date)) || '7:00 AM';
+        const initEffV140 = window.getEffectiveShiftForSwapFormV140(ctx.userId, ctx.date);
+        const initRosterShift = initEffV140.shift || '7:00 AM';
         const dynamicWorkingShiftsV137 = (window.getActiveShiftOptionsV59 ? window.getActiveShiftOptionsV59() : SHIFT_OPTIONS)
           .filter(sh => sh && String(sh).trim().toUpperCase() !== 'DO');
         const shiftOptHtmlV137 = dynamicWorkingShiftsV137.map(sh => `<option value="${sh}">${sh} Shift</option>`).join('');
@@ -27761,13 +28041,13 @@ function renderChatHubView() {
                 </div>
                 ` : ''}
 
-                <!-- Agent & Current Roster Shift Pill (Read-Only Display + Hidden Input for V53 compatibility) -->
+                <!-- Agent & Active Shift Pill (Swap-Aware + Hidden Input for V53 compatibility) -->
                 <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
                     <label class="block text-[10px] font-extrabold text-slate-500 uppercase">1. Select Agent</label>
                     <div class="flex items-center gap-1.5">
-                      <span class="text-[10px] font-bold text-slate-400">Roster on Date:</span>
-                      <span id="leaveModalRosterShiftBadgeV137" class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-900 border border-blue-200 text-xs font-black">${initRosterShift}</span>
+                      <span class="text-[10px] font-bold text-slate-400">Active Shift:</span>
+                      <span id="leaveModalRosterShiftBadgeV137" class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-900 border border-blue-200 text-xs font-black">${initEffV140.isSwapped ? `${initRosterShift} (🔄 Swapped)` : initRosterShift}</span>
                       <input type="hidden" id="leaveModalAgentCurrentRosterShift" value="${initRosterShift}">
                     </div>
                   </div>
@@ -27780,12 +28060,18 @@ function renderChatHubView() {
                   `}
                 </div>
 
-                <!-- Primary Date & Leave Type (Leave Type auto-hides when on Shift Swap or DO Swap tabs) -->
+                <!-- Primary Date, Multi-Day End Date (TL Only) & Leave Type -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div class="${canManageAll ? 'sm:col-span-2' : ''}" id="leaveModalDateWrapV137">
                     <label id="leaveModalDateLabelV137" class="block text-[10px] font-extrabold text-slate-600 uppercase mb-1">Leave / Absent Date</label>
                     <input type="date" id="leaveModalDateInput" required value="${dateToInputVal(ctx.date)}" onchange="onLeaveModalAgentOrDateChangeV53()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-extrabold text-slate-900">
                   </div>
+                  ${canManageAll ? `
+                  <div id="leaveModalEndDateWrapV140" class="hidden">
+                    <label class="block text-[10px] font-extrabold text-teal-700 uppercase mb-1"><i class="fa-regular fa-calendar-check text-teal-600 mr-1"></i>To Date (শেষ তারিখ • Max 7d)</label>
+                    <input type="date" id="leaveModalEndDateInputV140" value="${window.addDaysToInputDateV140(dateToInputVal(ctx.date), 4)}" onchange="updateSwapLivePreviewV53()" class="w-full px-3 py-2.5 bg-teal-50/60 border border-teal-300 rounded-xl text-xs font-extrabold text-slate-900">
+                  </div>
+                  ` : ''}
                   <div id="leaveModalTypeWrapV137" class="${canManageAll ? 'sm:col-span-2' : ''}">
                     <label class="block text-[10px] font-extrabold text-slate-600 uppercase mb-1">Leave / Absent Type</label>
                     <select id="leaveModalTypeSelect" onchange="onLeaveModalTypeChange()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-extrabold text-slate-900 cursor-pointer">
@@ -27802,6 +28088,21 @@ function renderChatHubView() {
                     <option value="TEAMMATE">TEAMMATE</option>
                     <option value="SELF">SELF</option>
                   </select>
+
+                  ${canManageAll ? `
+                  <!-- V140: TL-Exclusive Single Day vs Multi-Day (Range) Switch -->
+                  <div id="leaveModalRangeModeWrapV140" class="space-y-1.5">
+                    <label class="block text-[10px] font-extrabold text-teal-800 uppercase">Duration Mode (TL Control)</label>
+                    <div class="grid grid-cols-2 gap-1.5 p-1 bg-white rounded-xl border border-teal-200">
+                      <button type="button" id="rangeModeBtnSingleV140" onclick="setShiftSwapRangeModeV140('SINGLE_DAY')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-black bg-slate-900 text-white shadow-xs cursor-pointer">
+                        📅 Single Day
+                      </button>
+                      <button type="button" id="rangeModeBtnMultiV140" onclick="setShiftSwapRangeModeV140('MULTI_DAY')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-black text-slate-600 hover:bg-slate-200/70 cursor-pointer">
+                        📆 Multi-Day (Range)
+                      </button>
+                    </div>
+                  </div>
+                  ` : ''}
 
                   <!-- Shift Swap Scope Toggle: 2-Person Swap vs Single Agent Shift Change -->
                   <div id="leaveModalShiftScopeWrapV137" class="space-y-1.5">
@@ -27895,6 +28196,7 @@ function renderChatHubView() {
         };
 
         window._shiftSwapScopeV137 = 'PAIR';
+        window._shiftSwapRangeModeV140 = 'SINGLE_DAY';
         renderAppLayout();
 
         const agSel = document.getElementById('leaveModalAgentSelect');
@@ -27912,10 +28214,12 @@ function renderChatHubView() {
         const typeEl = document.getElementById('leaveModalTypeSelect');
         const reasonEl = document.getElementById('leaveModalReasonInput');
         const dateEl = document.getElementById('leaveModalDateInput');
+        const endDateEl = document.getElementById('leaveModalEndDateInputV140');
         const modeEl = document.getElementById('leaveModalSwapMode');
         if (typeEl) typeEl.value = existingLeaveType || 'Casual Leave';
         if (reasonEl) reasonEl.value = existingReason && existingReason !== '-' ? existingReason : '';
         if (dateEl) dateEl.value = dateToInputVal(pendingLeaveModalContext.date);
+        if (endDateEl && dateEl) endDateEl.value = window.addDaysToInputDateV140(dateEl.value, 4);
         if (modeEl && existingLeaveType === 'Extra Day Off') modeEl.value = 'SELF';
 
         window.onLeaveModalAgentOrDateChangeV53();
@@ -27939,6 +28243,158 @@ function renderChatHubView() {
       handleSaveLeaveRecord = function(e) {
         const leaveType = document.getElementById('leaveModalTypeSelect')?.value || 'Casual Leave';
         const swapMode = document.getElementById('leaveModalSwapMode')?.value || 'SAME_DAY_SHIFT';
+        const canManageAll = hasFeatureAccess(currentUser, 'feat_manage_all_sales');
+
+        // V140: TL-Exclusive Multi-Day (Range) Schedule Swap Handler (atomic batch sync — zero sheet rebuilds!)
+        if (canManageAll && leaveType === 'Extra Day Off' && swapMode === 'SAME_DAY_SHIFT' && window._shiftSwapRangeModeV140 === 'MULTI_DAY') {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          if (!currentUser || isCurrentChannelReadOnlyForUser(currentUser)) return;
+          const allUsers = getUsersForMonth(selectedMonthKey, true);
+          const ag1Id = document.getElementById('leaveModalAgentSelect')?.value || pendingLeaveModalContext?.userId;
+          const ag2Id = document.getElementById('leaveModalSwapPartnerId')?.value || '';
+          const ag1 = allUsers.find(u => String(u.id) === String(ag1Id));
+          const ag2 = allUsers.find(u => String(u.id) === String(ag2Id));
+          const startIso = document.getElementById('leaveModalDateInput')?.value || '';
+          const endIso = document.getElementById('leaveModalEndDateInputV140')?.value || '';
+          const extraNote = (document.getElementById('leaveModalReasonInput')?.value || '').trim();
+
+          const plan = window.buildMultiDaySwapPlanV140(ag1, ag2, startIso, endIso);
+          if (plan.error) {
+            showPortalToast('Check Swap Details', plan.error, 'warning');
+            return;
+          }
+          if (plan.shiftSwapDays.length === 0 && plan.doSwapActions.length === 0) {
+            showPortalToast('No Changes Needed', 'Both agents already have the exact same shifts across these dates.', 'warning');
+            return;
+          }
+
+          const configs = { ...getStored('monthly_configs', {}) };
+          const touchedKeys = new Set();
+          const nowTs = Date.now();
+          const markedAtLabel = `${getTodayFormatted()} ${getNowTimeStr()}`;
+
+          // 1. Apply all Shift Swaps
+          plan.shiftSwapDays.forEach(d => {
+            const mk = d.dateStr.substring(3) || selectedMonthKey;
+            const shKey = `SHIFT_TIME_SWAPS_${mk}`;
+            if (!configs[shKey] || typeof configs[shKey] !== 'object') configs[shKey] = {};
+            configs[shKey][`${ag1.id}_${d.dateStr}`] = {
+              userId: String(ag1.id),
+              userName: ag1.name,
+              team: ag1.team,
+              date: d.dateStr,
+              origShift: d.s1,
+              newShift: d.s2,
+              partnerId: String(ag2.id),
+              partnerName: ag2.name,
+              note: `🔄 Multi-Day Shift Swap (${d.s1} → ${d.s2}) with ${ag2.name} (${d.s2} → ${d.s1})${extraNote ? ' — ' + extraNote : ''}`,
+              markedBy: currentUser.name,
+              updatedTs: nowTs
+            };
+            configs[shKey][`${ag2.id}_${d.dateStr}`] = {
+              userId: String(ag2.id),
+              userName: ag2.name,
+              team: ag2.team,
+              date: d.dateStr,
+              origShift: d.s2,
+              newShift: d.s1,
+              partnerId: String(ag1.id),
+              partnerName: ag1.name,
+              note: `🔄 Multi-Day Shift Swap (${d.s2} → ${d.s1}) with ${ag1.name} (${d.s1} → ${d.s2})${extraNote ? ' — ' + extraNote : ''}`,
+              markedBy: currentUser.name,
+              updatedTs: nowTs
+            };
+            touchedKeys.add(shKey);
+          });
+
+          // 2. Apply all Auto-Paired / Teammate Day Off Swaps
+          plan.doSwapActions.forEach(act => {
+            const offMk = act.offDate.substring(3) || selectedMonthKey;
+            const covMk = act.coveredDate.substring(3) || offMk;
+            const dSwapKey = `DUTY_SWAPS_${offMk}`;
+            const doApprKey = `DO_APPROVED_DUTIES_${covMk}`;
+            const lvKey = `LEAVE_RECORDS_${offMk}`;
+            if (!configs[dSwapKey] || typeof configs[dSwapKey] !== 'object') configs[dSwapKey] = {};
+            if (!configs[doApprKey] || typeof configs[doApprKey] !== 'object') configs[doApprKey] = {};
+            if (!configs[lvKey] || typeof configs[lvKey] !== 'object') configs[lvKey] = {};
+
+            const baseNote = act.swapMode === 'SELF'
+              ? `🔄 Multi-Day DO Swap with ${act.partnerName} • Worked DO on ${cleanDisplayDate(act.coveredDate)} (${act.coveredShift}), Off on ${cleanDisplayDate(act.offDate)}`
+              : `🔄 Multi-Day DO Swap • ${act.workingUser.name} covers on ${cleanDisplayDate(act.coveredDate)} (${act.coveredShift}), ${act.offUser.name} Off on ${cleanDisplayDate(act.offDate)}`;
+            const fullNote = extraNote ? `${baseNote} — ${extraNote}` : baseNote;
+
+            const swapMeta = {
+              swapId: `${act.offUser.id}_${act.offDate}`,
+              offUserId: String(act.offUser.id),
+              offUserName: act.offUser.name,
+              offTeam: act.offUser.team,
+              offDate: act.offDate,
+              workingUserId: String(act.workingUser.id),
+              workingUserName: act.workingUser.name,
+              workingTeam: act.workingUser.team,
+              coveredDate: act.coveredDate,
+              coveredShift: act.coveredShift,
+              swapMode: act.swapMode,
+              note: fullNote,
+              markedBy: currentUser.name,
+              updatedTs: nowTs
+            };
+
+            configs[dSwapKey][`${act.offUser.id}_${act.offDate}`] = swapMeta;
+            configs[doApprKey][`${act.workingUser.id}_${act.coveredDate}`] = {
+              userId: String(act.workingUser.id),
+              userName: act.workingUser.name,
+              team: act.workingUser.team,
+              date: act.coveredDate,
+              swapLinkedKey: `${act.offUser.id}_${act.offDate}`,
+              approvedBy: `${currentUser.name} (Swap)`,
+              approvedAt: markedAtLabel,
+              updatedTs: nowTs
+            };
+            configs[lvKey][`${act.offUser.id}_${act.offDate}`] = {
+              userId: String(act.offUser.id),
+              userName: act.offUser.name,
+              team: act.offUser.team,
+              date: act.offDate,
+              leaveType: 'Extra Day Off',
+              reason: fullNote,
+              swapMeta,
+              markedBy: currentUser.name,
+              markedAt: markedAtLabel,
+              updatedTs: nowTs
+            };
+
+            touchedKeys.add(dSwapKey);
+            touchedKeys.add(doApprKey);
+            touchedKeys.add(lvKey);
+          });
+
+          setStored('monthly_configs', configs);
+          markLocalUserOrConfigMutatedNow();
+          touchedKeys.forEach(tk => {
+            postToSheet('SAVE_MONTHLY_CONFIG', {
+              monthKey: tk,
+              configJson: JSON.stringify(configs[tk])
+            }).catch(() => {});
+          });
+
+          const startDisp = cleanDisplayDate(inputValToDateStr(startIso));
+          const endDisp = cleanDisplayDate(inputValToDateStr(endIso));
+          recordActivityLog(
+            'Recorded Multi-Day Schedule Swap',
+            `${ag1.name} (${ag1.id}) ↔ ${ag2.name} (${ag2.id}) from ${startDisp} to ${endDisp} (${plan.shiftSwapDays.length} Shift Swap + ${plan.doSwapActions.length} DO Swap)`,
+            true
+          );
+          closeModal('markLeaveModal');
+          renderAppLayout();
+          showPortalToast(
+            `🔄 ${plan.totalDays}-Day Swap Synced!`,
+            `${ag1.name} ↔ ${ag2.name} (${startDisp} – ${endDisp}): ${plan.shiftSwapDays.length} Shift Swap(s) & ${plan.doSwapActions.length} DO Swap(s) active.`,
+            'success'
+          );
+          return;
+        }
+
         if (leaveType === 'Extra Day Off' && swapMode === 'SAME_DAY_SHIFT') {
           const curRosterShift = document.getElementById('leaveModalAgentCurrentRosterShift')?.value || '7:00 AM';
           let hiddenPartnerShift = document.getElementById('leaveModalPartnerNewShift');
@@ -31134,6 +31590,15 @@ function renderChatHubView() {
         openModal('gradeConfigModal');
       };
 
+      window.onGradeBaseTargetInputV141 = function(gradeKey, rawVal) {
+        const outEl = document.getElementById(`cfg_grade_work_${gradeKey}`);
+        if (!outEl) return;
+        const ch = window._gradeModalChannelV58 || (activeChannel === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK');
+        const numVal = Math.max(0, Number(rawVal) || 0);
+        const workVal = calcWorkingTargetFromBase(numVal, ch, selectedMonthKey);
+        outEl.textContent = `৳${workVal.toLocaleString()}`;
+      };
+
       renderGradeConfigModal = function() {
         const ch = window._gradeModalChannelV58 || (activeChannel === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK');
         const configs = getStored('monthly_configs', {});
@@ -31182,11 +31647,11 @@ function renderChatHubView() {
                       </div>
                       <div>
                         <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Actual Base Target (৳)</label>
-                        <input type="number" min="0" id="cfg_grade_${g.key}" value="${baseVal}" required class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-extrabold text-slate-900">
+                        <input type="number" min="0" id="cfg_grade_${g.key}" value="${baseVal}" oninput="window.onGradeBaseTargetInputV141('${g.key}', this.value)" required class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-extrabold text-slate-900">
                       </div>
                       <div>
                         <span class="block text-[10px] font-bold text-slate-400 uppercase mb-0.5">Portal Working (+5%)</span>
-                        <span class="text-xs font-black text-emerald-600">৳${workVal.toLocaleString()}</span>
+                        <span id="cfg_grade_work_${g.key}" class="text-xs font-black text-emerald-600">৳${workVal.toLocaleString()}</span>
                       </div>
                     </div>
                   `;
@@ -33113,7 +33578,7 @@ function renderChatHubView() {
         const mode = document.getElementById('agSwapReqMode')?.value || 'SAME_DAY_SHIFT';
         const rawDate = document.getElementById('agSwapReqDate')?.value;
         const dStr = inputValToDateStr(rawDate);
-        const myOrigShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(currentUser.id, dStr)) || '3:00 PM';
+        const myOrigShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(currentUser.id, dStr).shift) || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(currentUser.id, dStr)) || '3:00 PM';
 
         const myShiftBadge = document.getElementById('agSwapReqMyShiftBadge');
         if (myShiftBadge) myShiftBadge.textContent = `Your Roster Shift: ${myOrigShift}`;
@@ -33146,7 +33611,7 @@ function renderChatHubView() {
           });
 
           partnerSel.innerHTML = `<option value="">-- Select Teammate to Send Swap Request --</option>` + allChannelAgents.map(a => {
-            const pShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(a.id, dStr)) || '3:00 PM';
+            const pShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(a.id, dStr).shift) || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(a.id, dStr)) || '3:00 PM';
             const sameTag = normalizeTeamNameAlias(a.team) === myTeamNorm ? 'My Team' : a.team;
             return `<option value="${a.id}" data-shift="${pShift}">${a.name} (${a.id} • ${sameTag} • Roster: ${pShift})</option>`;
           }).join('');
@@ -33162,13 +33627,13 @@ function renderChatHubView() {
         const rawDate = document.getElementById('agSwapReqDate')?.value;
         const dStr = inputValToDateStr(rawDate);
         const mode = document.getElementById('agSwapReqMode')?.value || 'SAME_DAY_SHIFT';
-        const myOrigShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(currentUser?.id, dStr)) || '3:00 PM';
+        const myOrigShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(currentUser?.id, dStr).shift) || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(currentUser?.id, dStr)) || '3:00 PM';
 
         let partnerObj = null;
         let partnerShift = '3:00 PM';
         if (partnerId) {
           partnerObj = getUsersForMonth(selectedMonthKey, true).find(a => String(a.id) === String(partnerId));
-          partnerShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerId, dStr)) || '3:00 PM';
+          partnerShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(partnerId, dStr).shift) || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerId, dStr)) || '3:00 PM';
           const newShiftSel = document.getElementById('agSwapReqNewShift');
           if (newShiftSel && partnerShift && partnerShift !== 'DO') {
             newShiftSel.value = partnerShift;
@@ -33291,8 +33756,8 @@ function renderChatHubView() {
           return;
         }
 
-        const fromOrigShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(currentUser.id, dateStr)) || '3:00 PM';
-        const toOrigShift = (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerObj.id, dateStr)) || '3:00 PM';
+        const fromOrigShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(currentUser.id, dateStr).shift) || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(currentUser.id, dateStr)) || '3:00 PM';
+        const toOrigShift = (window.getEffectiveShiftForSwapFormV140 && window.getEffectiveShiftForSwapFormV140(partnerObj.id, dateStr).shift) || (window.getAgentRosterShiftForDateStr && window.getAgentRosterShiftForDateStr(partnerObj.id, dateStr)) || '3:00 PM';
         const fromNewShift = mode === 'SAME_DAY_SHIFT' ? (document.getElementById('agSwapReqNewShift')?.value || toOrigShift) : 'DO';
         const toNewShift = mode === 'SAME_DAY_SHIFT' ? fromOrigShift : (document.getElementById('agSwapReqCoveredShift')?.value || '3:00 PM');
         const coveredDate = mode === 'TEAMMATE' ? (inputValToDateStr(document.getElementById('agSwapReqCoveredDate')?.value) || dateStr) : dateStr;
