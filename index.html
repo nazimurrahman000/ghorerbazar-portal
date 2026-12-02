@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v145)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v146)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -558,6 +558,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (visible ONLY on 12/2026) that freezes Nov 2026 snapshots FIRST, applies all 87 official Dec 2026
      targets/grades/teams across all 5 teams (FB: 34,281,669 | WA: 87,350,000 | Grand: 121,631,669) strictly
      into 12/2026 & WA_12/2026 without touching Nov 2026, and rebuilds Master + Mirror Dec 2026 Sheets cleanly.
+   - DEC 2026 TARGET APPLY ZERO-REVERT & RAPID-WRITE DEDUP FIX (V146 — ZERO APPS SCRIPT CHANGES):
+     (1) Fixed missing saveLocalUserEditsLockStore() call in handleApplyOfficialDec2026TargetsV145() so
+     12/2026 local locks persist directly into gb_persistent_user_edits_v54 (never reverting on 3.5s polls).
+     (2) Replaced blocking sequential await loops with immediate t=0ms V60 serial-queue registration for
+     frozen 11/2026 snapshots, USER_JOIN_MONTHS, new IDs, roster alignments, 12/2026 & WA_12/2026 (using fast
+     skipRebuild:true ~0.3s commits), followed by cloud-confirmed deferred REBUILD_SHEETS for 12/2026 (Master
+     + Mirror) once all writes are 100% confirmed in Google Sheets.
+     (3) Fixed base postToSheet() reqSignature dedup to include fullData.id alongside fullData.userId so rapid
+     serialized SAVE_USER / SAVE_ROSTER_ROW writes for different employees are never falsely deduplicated.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -3400,7 +3409,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const fullData = { action, timestamp: new Date().toISOString(), ...pingInfo, ...payload };
 
       if (action !== 'DAILY_SALES_SUBMIT' && action !== 'DELETE_SALES_RECORD' && action !== 'ATTENDANCE_SYNC' && action !== 'SEND_CHAT_MESSAGE' && action !== 'MARK_CHAT_READ' && action !== 'SAVE_MONTHLY_CONFIG') {
-        const reqSignature = `${action}_${fullData.userId || ''}_${fullData.date || ''}_${fullData.logAction || ''}_${fullData.logDetails || ''}`;
+        const reqSignature = `${action}_${fullData.userId || fullData.id || ''}_${fullData.date || fullData.monthKey || ''}_${fullData.logAction || ''}_${fullData.logDetails || ''}`;
         const nowMs = Date.now();
         if (reqSignature === lastSentRequestKey && (nowMs - lastSentRequestTime) < 2500) {
           return;
@@ -33483,7 +33492,10 @@ function renderChatHubView() {
                 localStorage.removeItem('gb_deferred_sheet_rebuild_v118');
               } else {
                 const pendingMetaNow = window.getVerifiedMetaWritesV60();
-                const metaStillPending = Boolean(defJob.waitMetaKey && pendingMetaNow[defJob.waitMetaKey]);
+                const waitMetaListV146 = Array.isArray(defJob.waitMetaKeys) && defJob.waitMetaKeys.length > 0
+                  ? defJob.waitMetaKeys
+                  : (defJob.waitMetaKey ? [defJob.waitMetaKey] : []);
+                const metaStillPending = waitMetaListV146.some(wmk => Boolean(wmk && pendingMetaNow[wmk]));
                 const pendingSalesNow = getPendingSalesOutboxQueue();
                 const delStillPending = Array.isArray(defJob.waitDelDates) && defJob.waitDelDates.some(dKey =>
                   Boolean(pendingSalesNow[`${defJob.waitUserId}_${dKey}`])
@@ -33494,7 +33506,7 @@ function renderChatHubView() {
                     ? defJob.monthKeys.map(m => String(m || '').trim()).filter(Boolean)
                     : [String(defJob.monthKey).trim()];
                   setTimeout(async () => {
-                    const actionLblV126 = (defJob.waitMetaKey === 'CFG_TRANSFERRED_USERS') ? 'Transfer' : 'Resign';
+                    const actionLblV126 = defJob.actionLabel || ((defJob.waitMetaKey === 'CFG_TRANSFERRED_USERS') ? 'Transfer' : 'Resign');
                     showPortalToast(`Syncing ${targetMks123.join(' & ')} Sheets...`, `${actionLblV126} confirmed — updating Master & Mirror Sheets for ${targetMks123.join(' & ')}.`, 'success');
                     for (let mIdx = 0; mIdx < targetMks123.length; mIdx++) {
                       const tMk = targetMks123[mIdx];
@@ -36926,6 +36938,9 @@ function renderChatHubView() {
 
           let joinMonthsChanged = false;
           let usersChanged = false;
+          const curRosterDecV146 = getRosterForMonth(decMk);
+          const curRosterByUidV146 = new Map();
+          curRosterDecV146.forEach(r => { if (r && r.id) curRosterByUidV146.set(String(r.id).trim(), r); });
 
           spec.members.forEach(([rawUid, rawName, rawRole, rawTeam, rawGrade, rawTarget]) => {
             const uid = String(rawUid).trim();
@@ -36978,8 +36993,7 @@ function renderChatHubView() {
             };
 
             // Keep 12/2026 Duty Roster team aligned without changing existing Sat-Fri shifts
-            const curRoster = getRosterForMonth(decMk);
-            const curRRow = curRoster.find(r => r && String(r.id).trim() === uid);
+            const curRRow = curRosterByUidV146.get(uid);
             if (!curRRow || normalizeTeamNameAlias(curRRow.team) !== cleanTeam) {
               const rRow = upsertRosterRowForTeamChangeV96({ ...existingU, id: uid, name: existingU.name || rawName, role: existingU.role || rawRole, team: cleanTeam }, decMk);
               if (rRow) rosterUpdatedRows.push(rRow);
@@ -36991,9 +37005,9 @@ function renderChatHubView() {
 
           if (usersChanged) setStored('users', users);
           setStored('monthly_configs', configs);
-          if (typeof window.saveLocalUserEditsLockStore === 'function') {
-            window.saveLocalUserEditsLockStore(lockStore);
-          }
+          try {
+            localStorage.setItem('gb_persistent_user_edits_v54', JSON.stringify(lockStore));
+          } catch (eSaveLk146) {}
           markLocalUserOrConfigMutatedNow();
           window._gbStoreCacheGenV67 = (window._gbStoreCacheGenV67 || 1) + 1;
 
@@ -37008,56 +37022,67 @@ function renderChatHubView() {
             `${currentUser.name} (${currentUser.id}) applied official Dec 2026 targets for all 5 teams (87 members — FB: ৳34,281,669 | WA: ৳87,350,000 | Grand: ৳121,631,669; Nov 2026 untouched)`
           );
 
-          renderAppLayout();
-          showPortalToast(
-            'Dec 2026 Targets Applied! Syncing Sheets...',
-            'All 87 members (5 Teams) updated for 12/2026 (Nov 2026 100% untouched). Rebuilding Dec 2026 Master & Mirror Sheets...',
-            'success'
-          );
-
-          // 3. Push frozen 11/2026 snapshots FIRST (skipRebuild: true -> zero Nov tab flashing!)
+          // 3. Queue ALL writes into V60 synchronously at t=0ms (NO blocking await!) so CFG_12/2026 & CFG_WA_12/2026
+          //    are 100% protected from cloud-poll revert immediately, while V60's serial chain dispatches them in exact order!
+          const waitKeysV146 = ['CFG_' + decMk, 'CFG_' + waDecMk];
           for (const [fKey, fObj] of frozenPayloadMap.entries()) {
-            await postToSheet('SAVE_MONTHLY_CONFIG', {
+            postToSheet('SAVE_MONTHLY_CONFIG', {
               monthKey: fKey,
               configJson: JSON.stringify(fObj),
               skipRebuild: true
             }).catch(() => {});
           }
           if (joinMonthsChanged) {
-            await postToSheet('SAVE_MONTHLY_CONFIG', {
+            postToSheet('SAVE_MONTHLY_CONFIG', {
               monthKey: 'USER_JOIN_MONTHS',
               configJson: JSON.stringify(configs['USER_JOIN_MONTHS']),
               skipRebuild: true
             }).catch(() => {});
           }
-          for (const nu of newlyCreatedUsers) {
-            await postToSheet('SAVE_USER', {
+          newlyCreatedUsers.forEach(nu => {
+            waitKeysV146.push('USER_' + String(nu.id).trim());
+            postToSheet('SAVE_USER', {
               ...nu,
               monthKey: decMk,
               skipRebuild: true
             }).catch(() => {});
-          }
-          for (const rr of rosterUpdatedRows) {
-            await postToSheet('SAVE_ROSTER_ROW', {
+          });
+          rosterUpdatedRows.forEach(rr => {
+            postToSheet('SAVE_ROSTER_ROW', {
               ...rr,
               skipRebuild: true
             }).catch(() => {});
-          }
-          // 4. Push 12/2026 (skipRebuild: true), then WA_12/2026 with crossChannelMove: true -> ONE atomic rebuild of BOTH FB & WA Dec 2026 Sheets!
-          await postToSheet('SAVE_MONTHLY_CONFIG', {
+          });
+          // Fast skipRebuild:true saves (~0.3s each) commit 12/2026 & WA_12/2026 atomically to Monthly_Configs!
+          postToSheet('SAVE_MONTHLY_CONFIG', {
             monthKey: decMk,
             configJson: JSON.stringify(configs[decMk]),
             skipRebuild: true
           }).catch(() => {});
-          await postToSheet('SAVE_MONTHLY_CONFIG', {
+          postToSheet('SAVE_MONTHLY_CONFIG', {
             monthKey: waDecMk,
             configJson: JSON.stringify(configs[waDecMk]),
-            skipRebuild: false,
-            crossChannelMove: true,
-            buildMode: 'SALES_ONLY',
-            skipRosterRebuild: rosterUpdatedRows.length === 0,
+            skipRebuild: true,
             ...logMeta
           }).catch(() => {});
+
+          // 4. Schedule 1 clean cloud-confirmed Master + Mirror Sheet rebuild for 12/2026 ONLY after all targets are saved!
+          try {
+            localStorage.setItem('gb_deferred_sheet_rebuild_v118', JSON.stringify({
+              monthKey: decMk,
+              monthKeys: [decMk],
+              waitMetaKeys: waitKeysV146,
+              actionLabel: 'Dec 2026 Targets',
+              queuedAt: Date.now()
+            }));
+          } catch (eDef146) {}
+
+          renderAppLayout();
+          showPortalToast(
+            'Dec 2026 Targets Applied!',
+            'All 87 members (5 Teams) updated for 12/2026 (Nov 2026 untouched). Syncing to Google Sheets...',
+            'success'
+          );
         },
         'Yes, Apply Dec 2026 Targets & Sync',
         true
