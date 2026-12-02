@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v141)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v142)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -518,6 +518,20 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      typing any Actual Base Target immediately recalculates & updates the green 'Portal Working (+X%)'
      preview in real time via calcWorkingTargetFromBase() (respects custom channel buffer % and keeps V59
      label replacement, save confirmation, and Google Sheets sync 100% untouched).
+   - MONTH-EXACT TEAM/CHANNEL RECORD RESOLUTION & CROSS-CHANNEL HARDENING (V142 — ZERO APPS SCRIPT CHANGES):
+     (1) Added O(1) cache-memoized window.resolveRecordsMonthlyTeamsV142() integrated cleanly into getStored()
+     (for sales_records & attendance_records) and handleCloudData() so every sales/attendance record ALWAYS
+     resolves its team & name strictly from that record's own date month (MM/YYYY) via getUsersForMonth(mk, true).
+     Eliminates stale-team mismatches after team/channel moves (e.g. Parvaj -> Shakib Baksh, FB <-> WA) across
+     Daily Sales Reports, Team VS, Dashboard, Omni Banner, Ranking, Sprint, Incentive, DO Submissions & Attendance
+     while preserving past months (e.g. Nov 2026) 100% untouched and preventing 3.5s sync flicker.
+     (2) Upgraded AI ERP Importer (executeAiApprovalCommit), V27/V30 handleSalesSubmit, executeMoveReportDate,
+     handleChangeReportDatePrompt & ensureAgentAttendanceSession to resolve agent team from each record's exact date month.
+     (3) Passed _crossChannelMoveV29 on current-month FB <-> WA SAVE_USER moves so Master & Mirror Sheets rebuild
+     both channels cleanly.
+     (4) Upgraded changeSelectedMonth() & V48 handleCloudData so agents who switch channels between months auto-align
+     activeChannel when inspecting past-month history (e.g. Nov FB -> Dec WA) and open tabs stay synced on team moves;
+     also aligned V31 Approved DO badge count and Daily Sales Reports WhatsApp team pill colors.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -3088,6 +3102,23 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       selectedMonthKey = safeMkV127;
       localStorage.setItem('gb_selected_month', safeMkV127);
       window.rosterEditModeActiveV121 = false;
+      // V142: If an agent moved channels between months (e.g. Nov FB -> Dec WA), auto-align activeChannel to the viewed month!
+      if (currentUser && currentUser.role === 'agent' && typeof getUsersForMonth === 'function') {
+        const mUsrV142 = getUsersForMonth(safeMkV127, true).find(u => u && String(u.id).trim() === String(currentUser.id).trim());
+        if (mUsrV142 && mUsrV142.team) {
+          const mChV142 = getChannelForTeam(mUsrV142.team);
+          activeChannel = mChV142;
+          localStorage.setItem('gb_active_channel', mChV142);
+          const mTeamV142 = normalizeTeamNameAlias(mUsrV142.team);
+          sprintTabTeamScope = mTeamV142;
+          driveProdTeamScope = mTeamV142;
+        }
+      }
+      // V142: Keep Daily Sales Reports date picker aligned with the selected month when switching months
+      if (reportsDateFilter && reportsDateFilter !== 'ALL' && !String(reportsDateFilter).endsWith(safeMkV127)) {
+        const todayStrV142 = getTodayFormatted();
+        reportsDateFilter = todayStrV142.endsWith(safeMkV127) ? todayStrV142 : getEndOfMonthDateStrV126(safeMkV127);
+      }
       renderAppLayout();
     }
 
@@ -3099,11 +3130,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       let rec = attList.find(a => String(a.userId) === String(user.id) && a.date === today);
 
       if (!rec) {
+        const attMkV142 = (today && today.length === 10 && today.includes('/')) ? today.substring(3) : selectedMonthKey;
+        const attUsrV142 = (typeof getUsersForMonth === 'function')
+          ? (getUsersForMonth(attMkV142, true).find(u => u && String(u.id).trim() === String(user.id).trim()) || user)
+          : user;
         rec = {
           date: today,
           userId: String(user.id),
-          userName: user.name,
-          team: user.team,
+          userName: attUsrV142.name || user.name,
+          team: attUsrV142.team || user.team,
           loginTime: getNowTimeStr(),
           logoutTime: '--:--',
           status: 'Working',
@@ -3504,7 +3539,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           }
         });
 
-        const mergedList = [...res.salesRecords.map(r => ({ ...r, date: String(r.date || '').replace(/^'/, '').trim() }))];
+        let mergedList = [...res.salesRecords.map(r => ({ ...r, date: String(r.date || '').replace(/^'/, '').trim() }))];
 
         Object.keys(pendingQ).forEach(k => {
           const item = pendingQ[k];
@@ -3554,6 +3589,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 
         if (queueModified) savePendingSalesOutboxQueue(pendingQ);
 
+        if (typeof window.resolveRecordsMonthlyTeamsV142 === 'function') {
+          mergedList = window.resolveRecordsMonthlyTeamsV142(mergedList, 'sales');
+        }
         if (JSON.stringify(mergedList) !== JSON.stringify(local)) {
           setStored('sales_records', mergedList);
           changed = true;
@@ -12184,7 +12222,7 @@ function renderRankingAndComparison() {
                         </div>
                       </div>
                     </td>
-                    <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${s.team === 'Team Nazim' ? 'bg-orange-100 text-orange-800' : (s.team === 'Team Samad' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800')}">${s.team}</span></td>
+                    <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(s.team)}">${s.team}</span></td>
                     <td class="p-3.5 text-center font-bold text-slate-700">${s.leads}</td>
                     <td class="p-3.5 text-center font-black text-blue-600">${s.orders}</td>
                     <td class="p-3.5 text-center"><span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-extrabold">${convRatio}%</span></td>
@@ -15330,12 +15368,25 @@ function renderRankingAndComparison() {
 
     function executeAiApprovalCommit(approvedRows) {
       let sales = getStored('sales_records', []);
-      const allAgents = getUsersForMonth(selectedMonthKey, true).filter(u => u.role === 'agent');
+      const agentsByMonthCacheV142 = new Map();
+      const getAgentsForRowMonthV142 = (mk) => {
+        const key = (mk && parseMonthKeyNumV96(mk) > 0) ? mk : selectedMonthKey;
+        if (!agentsByMonthCacheV142.has(key)) {
+          agentsByMonthCacheV142.set(key, getUsersForMonth(key, true).filter(u => u.role === 'agent'));
+        }
+        return agentsByMonthCacheV142.get(key);
+      };
       const syncPayloads = [];
       const lastUpdateFormatted = formatFullMonthDateDisplay(getTodayFormatted());
 
       for (const item of approvedRows) {
-        const agObj = allAgents.find(a => String(a.id) === String(item.userId));
+        const cleanItemDateV142 = String(item.date || '').replace(/^'/, '').trim();
+        const itemMkV142 = cleanItemDateV142.startsWith('MONTHLY_PROD_')
+          ? cleanItemDateV142.replace('MONTHLY_PROD_', '').trim()
+          : (cleanItemDateV142.length === 10 && cleanItemDateV142.includes('/') ? cleanItemDateV142.substring(3) : selectedMonthKey);
+        const agObj = getAgentsForRowMonthV142(itemMkV142).find(a => String(a.id) === String(item.userId))
+          || getAgentsForRowMonthV142(selectedMonthKey).find(a => String(a.id) === String(item.userId))
+          || findAnyUserByIdV96(item.userId, itemMkV142);
         if (!agObj) continue;
 
         const isMonthlyProd = String(item.date || '').startsWith('MONTHLY_PROD_');
@@ -18613,7 +18664,14 @@ function renderChatHubView() {
             const existingRec = sales.find(s => String(s.userId) === String(ctx.userId) && String(s.date).replace(/^'/, '').trim() === ctx.oldDateStr);
             if (!existingRec) return;
 
-            const updatedEntry = { ...existingRec, date: cleanNewDate };
+            const moveMkV142 = (cleanNewDate && cleanNewDate.length === 10 && cleanNewDate.includes('/')) ? cleanNewDate.substring(3) : selectedMonthKey;
+            const moveUsrV142 = getUsersForMonth(moveMkV142, true).find(u => u && String(u.id).trim() === String(ctx.userId).trim());
+            const updatedEntry = {
+              ...existingRec,
+              date: cleanNewDate,
+              team: (moveUsrV142 && moveUsrV142.team) ? moveUsrV142.team : existingRec.team,
+              userName: (moveUsrV142 && moveUsrV142.name) ? moveUsrV142.name : existingRec.userName
+            };
             sales = sales.filter(s => !(String(s.userId) === String(ctx.userId) && (s.date === ctx.oldDateStr || s.date === cleanNewDate)));
             sales.unshift(updatedEntry);
             setStored('sales_records', sales);
@@ -18640,9 +18698,9 @@ function renderChatHubView() {
         const isAdmin = hasFeatureAccess(u, 'feat_manage_all_sales');
         const selectedAgId = isAdmin ? (document.getElementById('subAgentId')?.value || u.id) : u.id;
         const dateStr = inputValToDateStr(document.getElementById('subDate')?.value);
-        const mKey = dateStr.substring(3) || selectedMonthKey;
-        const allUsers = getUsersForMonth(selectedMonthKey, true);
-        const targetAgent = allUsers.find(a => String(a.id) === String(selectedAgId)) || u;
+        const mKey = (dateStr && dateStr.length === 10 && dateStr.includes('/')) ? dateStr.substring(3) : selectedMonthKey;
+        const allUsers = getUsersForMonth(mKey, true);
+        const targetAgent = allUsers.find(a => String(a.id) === String(selectedAgId)) || findAnyUserByIdV96(selectedAgId, mKey) || u;
 
         // CHECK 1: Was this Agent marked on Leave / Absent on this date?
         const leaveStore = (typeof getLeaveRecordsStoreForMonth === 'function') ? getLeaveRecordsStoreForMonth(mKey) : {};
@@ -20905,7 +20963,14 @@ function renderChatHubView() {
             const existingRec = sales.find(s => String(s.userId) === String(userId) && String(s.date).replace(/^'/, '').trim() === oldDateStr);
             if (!existingRec) return;
 
-            const updatedEntry = { ...existingRec, date: cleanNewDate };
+            const moveMkV142 = (cleanNewDate && cleanNewDate.length === 10 && cleanNewDate.includes('/')) ? cleanNewDate.substring(3) : selectedMonthKey;
+            const moveUsrV142 = getUsersForMonth(moveMkV142, true).find(u => u && String(u.id).trim() === String(userId).trim());
+            const updatedEntry = {
+              ...existingRec,
+              date: cleanNewDate,
+              team: (moveUsrV142 && moveUsrV142.team) ? moveUsrV142.team : existingRec.team,
+              userName: (moveUsrV142 && moveUsrV142.name) ? moveUsrV142.name : existingRec.userName
+            };
             sales = sales.filter(s => !(String(s.userId) === String(userId) && (String(s.date).replace(/^'/, '').trim() === oldDateStr || String(s.date).replace(/^'/, '').trim() === cleanNewDate)));
             sales.unshift(updatedEntry);
             setStored('sales_records', sales);
@@ -21058,8 +21123,9 @@ function renderChatHubView() {
         const isAdmin = hasFeatureAccess(u, 'feat_manage_all_sales');
         const selectedAgId = isAdmin ? (document.getElementById('subAgentId')?.value || u.id) : u.id;
         const dateStr = inputValToDateStr(document.getElementById('subDate')?.value);
-        const allUsers = getUsersForMonth(selectedMonthKey, true);
-        const targetAgent = allUsers.find(a => String(a.id) === String(selectedAgId)) || u;
+        const mKeyV142 = (dateStr && dateStr.length === 10 && dateStr.includes('/')) ? dateStr.substring(3) : selectedMonthKey;
+        const allUsers = getUsersForMonth(mKeyV142, true);
+        const targetAgent = allUsers.find(a => String(a.id) === String(selectedAgId)) || findAnyUserByIdV96(selectedAgId, mKeyV142) || u;
 
         if (!window.isUserTeamLeaderRecord(targetAgent.id) && window.isDateAgentDayOff(targetAgent.id, dateStr) && !window.isExactDateApprovedForDoWorkV137(targetAgent.id, dateStr)) {
           const pInfo = window.getPrevDateAndShiftInfo(targetAgent.id, dateStr) || {};
@@ -21345,7 +21411,14 @@ function renderChatHubView() {
         });
 
         const approvedStore = window.getApprovedDayOffDutiesStore(selectedMonthKey);
-        const approvedCount = Object.values(approvedStore).filter(x => x && !x.isRemoved && (activeChannel === 'ALL_CHANNELS' || getChannelForTeam(x.team) === activeChannel) && (missingReportsTeamScope === 'ALL' || normalizeTeamNameAlias(x.team) === normalizeTeamNameAlias(missingReportsTeamScope))).length;
+        const monthUsersForApprV142 = getUsersForMonth(selectedMonthKey, true);
+        const apprTeamByUidV142 = new Map(monthUsersForApprV142.map(usr => [String(usr.id).trim(), usr.team]));
+        const approvedCount = Object.values(approvedStore).filter(x => {
+          if (!x || x.isRemoved) return false;
+          const effTeam = apprTeamByUidV142.get(String(x.userId || '').trim()) || x.team;
+          return (activeChannel === 'ALL_CHANNELS' || getChannelForTeam(effTeam) === activeChannel) &&
+                 (missingReportsTeamScope === 'ALL' || normalizeTeamNameAlias(effTeam) === normalizeTeamNameAlias(missingReportsTeamScope));
+        }).length;
 
         let htmlOut = _origRenderMissingBaseV31();
 
@@ -23890,7 +23963,7 @@ function renderChatHubView() {
             }
           });
 
-          const mergedList = [...res.salesRecords.map(r => ({ ...r, date: String(r.date || '').replace(/^'/, '').trim() }))];
+          let mergedList = [...res.salesRecords.map(r => ({ ...r, date: String(r.date || '').replace(/^'/, '').trim() }))];
 
           Object.keys(pendingQ).forEach(k => {
             const item = pendingQ[k];
@@ -23940,6 +24013,9 @@ function renderChatHubView() {
 
           if (queueModified) savePendingSalesOutboxQueue(pendingQ);
 
+          if (typeof window.resolveRecordsMonthlyTeamsV142 === 'function') {
+            mergedList = window.resolveRecordsMonthlyTeamsV142(mergedList, 'sales');
+          }
           if (JSON.stringify(mergedList) !== JSON.stringify(local)) {
             setStored('sales_records', mergedList);
             changed = true;
@@ -23960,8 +24036,11 @@ function renderChatHubView() {
             }
             return cloudRec;
           });
-          const stateChanged = hasAttendanceChanged(mergedAtt, localAtt);
-          setStored('attendance_records', mergedAtt);
+          const finalMergedAttV142 = (typeof window.resolveRecordsMonthlyTeamsV142 === 'function')
+            ? window.resolveRecordsMonthlyTeamsV142(mergedAtt, 'attendance')
+            : mergedAtt;
+          const stateChanged = hasAttendanceChanged(finalMergedAttV142, localAtt);
+          setStored('attendance_records', finalMergedAttV142);
           if (stateChanged) changed = true;
         }
 
@@ -24119,6 +24198,23 @@ function renderChatHubView() {
             setStored('monthly_configs', mergedConfigs);
             if (currentUser) {
               syncIncomingChatAndNoticesFromConfigs(mergedConfigs, hadPrevCfg);
+              // V142: Keep logged-in session synced whenever monthly_configs updates team/channel/grade/target!
+              const isTransCfgV142 = (!isSuperAdmin(currentUser) && typeof window.isUserAccountTransferredV124 === 'function' && window.isUserAccountTransferredV124(currentUser));
+              const transCfgMkV142 = isTransCfgV142 ? getTransferredMonthKeyForUserV124(currentUser.id) : '';
+              const liveMkCfgV142 = getEffectivePortalActiveMonthKeyStrV95();
+              const effSessMkV142 = (isTransCfgV142 && transCfgMkV142) ? transCfgMkV142 : liveMkCfgV142;
+              const refreshedSessV142 = resolveEffectiveSessionUserV97(currentUser, effSessMkV142);
+              if (refreshedSessV142) {
+                currentUser = refreshedSessV142;
+                setStored('session_user', currentUser);
+                if (currentUser.role === 'agent' && selectedMonthKey === effSessMkV142) {
+                  const newChV142 = getChannelForTeam(currentUser.team);
+                  if (activeChannel !== newChV142) {
+                    activeChannel = newChV142;
+                    localStorage.setItem('gb_active_channel', newChV142);
+                  }
+                }
+              }
             }
             changed = true;
           }
@@ -29123,17 +29219,18 @@ function renderChatHubView() {
             if (syncedRosterRowV96) {
               await postToSheet('SAVE_ROSTER_ROW', { ...syncedRosterRowV96, skipRebuild: true, ...logMeta }).catch(() => {});
             }
+            // V126/V142: Detect cross-channel move (FB <-> WA) in current, past, or future months so Apps Script rebuilds BOTH channels (zero ghost rows!)
+            const isCrossChMoveV126 = Boolean(prevUserInMonthV99 && getChannelForTeam(prevUserInMonthV99.team) !== getChannelForTeam(newUser.team));
             if (userPayloadForSheet) {
               await postToSheet('SAVE_USER', {
                 ...userPayloadForSheet,
+                _crossChannelMoveV29: isCrossChMoveV126,
                 identityOnly: isIdentityOnlySheetSaveV100,
                 skipRebuild: isIdentityOnlySheetSaveV100 && monthMetricsChangedV99,
                 monthKey: isIdentityOnlySheetSaveV100 ? getEffectivePortalActiveMonthKeyStrV95() : effectiveSaveMonth,
                 ...logMeta
               }).catch(() => {});
             }
-            // V126: Detect cross-channel move (FB <-> WA) in past/future months so Apps Script rebuilds BOTH channels (zero ghost rows!)
-            const isCrossChMoveV126 = Boolean(prevUserInMonthV99 && getChannelForTeam(prevUserInMonthV99.team) !== getChannelForTeam(newUser.team));
             // Trigger sheet rebuild on effKey whenever SAVE_USER didn't rebuild this month (e.g. future-month edit)!
             await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: saveUserWillRebuildMonth, crossChannelMove: isCrossChMoveV126 }).catch(() => {});
             if (otherConfigObj) {
@@ -35719,6 +35816,105 @@ function renderChatHubView() {
         return res.slice();
       };
       window._rawGetUsersForMonthV62 = getUsersForMonth;
+
+      // V142: O(1) Month-Exact Team & Name Resolver for sales_records & attendance_records
+      // Ensures any agent moved between teams or channels (e.g. Parvaj -> Shakib Baksh, FB <-> WA)
+      // ALWAYS reflects their exact month team across EVERY tab while preserving earlier months (e.g. Nov 2026) 100%!
+      let _isResolvingMonthlyTeamsV142 = false;
+      let _resolvedSalesGenV142 = -1;
+      let _resolvedSalesRawRefV142 = null;
+      let _resolvedSalesArrV142 = null;
+      let _resolvedAttGenV142 = -1;
+      let _resolvedAttRawRefV142 = null;
+      let _resolvedAttArrV142 = null;
+
+      window.resolveRecordsMonthlyTeamsV142 = function(recordsArr, kind) {
+        if (!Array.isArray(recordsArr) || recordsArr.length === 0 || _isResolvingMonthlyTeamsV142) return recordsArr;
+        _isResolvingMonthlyTeamsV142 = true;
+        try {
+          const monthMaps = new Map();
+          const getMonthUserLookup = (mk) => {
+            if (!mk || parseMonthKeyNumV96(mk) <= 0) return null;
+            if (!monthMaps.has(mk)) {
+              const mList = getUsersForMonth(mk, true);
+              const uMap = new Map();
+              for (let mi = 0; mi < mList.length; mi++) {
+                const usr = mList[mi];
+                if (usr && usr.id) {
+                  uMap.set(String(usr.id).trim(), {
+                    team: normalizeTeamNameAlias(usr.team),
+                    name: usr.name || ''
+                  });
+                }
+              }
+              monthMaps.set(mk, uMap);
+            }
+            return monthMaps.get(mk);
+          };
+
+          let anyChanged = false;
+          const out = new Array(recordsArr.length);
+          for (let i = 0; i < recordsArr.length; i++) {
+            const rec = recordsArr[i];
+            if (!rec || !rec.userId || !rec.date) {
+              out[i] = rec;
+              continue;
+            }
+            const cleanD = String(rec.date).replace(/^'/, '').trim();
+            let mk = '';
+            if (cleanD.startsWith('MONTHLY_PROD_')) {
+              mk = cleanD.replace('MONTHLY_PROD_', '').trim();
+            } else if (cleanD.length === 10 && cleanD.includes('/')) {
+              mk = cleanD.substring(3);
+            }
+            const uMap = getMonthUserLookup(mk);
+            const uInfo = uMap ? uMap.get(String(rec.userId).trim()) : null;
+            if (uInfo && uInfo.team) {
+              const curTeamNorm = normalizeTeamNameAlias(rec.team);
+              const targetName = uInfo.name || rec.userName;
+              if (curTeamNorm !== uInfo.team || (targetName && rec.userName !== targetName)) {
+                out[i] = { ...rec, team: uInfo.team, userName: targetName };
+                anyChanged = true;
+                continue;
+              }
+            }
+            out[i] = rec;
+          }
+          return anyChanged ? out : recordsArr;
+        } catch (eResTeam142) {
+          return recordsArr;
+        } finally {
+          _isResolvingMonthlyTeamsV142 = false;
+        }
+      };
+
+      const _origGetStoredV142 = getStored;
+      getStored = function(key, def) {
+        const res = _origGetStoredV142(key, def);
+        if ((key === 'sales_records' || key === 'attendance_records') && Array.isArray(res) && res.length > 0 && !_isResolvingMonthlyTeamsV142) {
+          const gen = window._gbStoreCacheGenV67 || 1;
+          if (key === 'sales_records') {
+            if (_resolvedSalesGenV142 === gen && _resolvedSalesRawRefV142 === res && _resolvedSalesArrV142) {
+              return _resolvedSalesArrV142.slice();
+            }
+            const resolved = window.resolveRecordsMonthlyTeamsV142(res, 'sales');
+            _resolvedSalesGenV142 = gen;
+            _resolvedSalesRawRefV142 = res;
+            _resolvedSalesArrV142 = resolved;
+            return resolved.slice();
+          } else {
+            if (_resolvedAttGenV142 === gen && _resolvedAttRawRefV142 === res && _resolvedAttArrV142) {
+              return _resolvedAttArrV142.slice();
+            }
+            const resolved = window.resolveRecordsMonthlyTeamsV142(res, 'attendance');
+            _resolvedAttGenV142 = gen;
+            _resolvedAttRawRefV142 = res;
+            _resolvedAttArrV142 = resolved;
+            return resolved.slice();
+          }
+        }
+        return res;
+      };
 
       // -----------------------------------------------------------------------
       // B. PERMANENT CLOUD-SYNCED & ORGANIZED BELL NOTIFICATION CENTER (V67)
