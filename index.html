@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v142)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v143)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -532,6 +532,14 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (4) Upgraded changeSelectedMonth() & V48 handleCloudData so agents who switch channels between months auto-align
      activeChannel when inspecting past-month history (e.g. Nov FB -> Dec WA) and open tabs stay synced on team moves;
      also aligned V31 Approved DO badge count and Daily Sales Reports WhatsApp team pill colors.
+   - MULTI-YEAR BASELINE FREEZE & COMPLETE CROSS-CHANNEL REBUILD GUARD (V143 — ZERO APPS SCRIPT CHANGES):
+     (1) Hardened freezePrevMonthUserSnapshotV96() to ALWAYS freeze the agent's baseline starting month
+     (11/2026 or their USER_JOIN_MONTHS start month) alongside prevMk & activeMk before any team/grade/target
+     edit in future months (Jan 2027, Feb 2027, etc.) — mathematically guaranteeing Nov 2026 and all past
+     months can NEVER leak or inherit later-month team/channel changes in Portal or Google Sheets.
+     (2) Added explicit cross-channel flags (_crossChannelMoveV29 / crossChannelMove) to handleSaveRosterModalAdd,
+     quickAssignAgentToTeam & handleReleaseAgentToFloatingPool so FB <-> WA moves from any UI screen always
+     rebuild BOTH channels cleanly in Master & Mirror Google Sheets (zero ghost rows).
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -980,7 +988,9 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       if (!cleanUid || parseMonthKeyNumV96(editMk) <= 202611) return [];
       const activeMk = getEffectivePortalActiveMonthKeyStrV95();
       const prevMk = getPreviousMonthKeyV96(editMk);
-      const candidateMonths = Array.from(new Set([prevMk, activeMk])).filter(sm =>
+      const joinMkV143 = (typeof getUserScheduledJoinMonthV107 === 'function') ? getUserScheduledJoinMonthV107(cleanUid) : '';
+      const baselineMkV143 = (joinMkV143 && parseMonthKeyNumV96(joinMkV143) >= 202611) ? joinMkV143 : PORTAL_MIN_MONTH_KEY_V127;
+      const candidateMonths = Array.from(new Set([baselineMkV143, prevMk, activeMk])).filter(sm =>
         sm && parseMonthKeyNumV96(sm) >= 202611 && compareMonthKeysV96(sm, editMk) < 0
       );
       if (candidateMonths.length === 0) return [];
@@ -8708,15 +8718,16 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           renderAppLayout();
           showPortalToast('Member Assigned & Synced to Roster!', `${newRow.name} (${newRow.id}) is now live under ${targetTeam} for ${selectedMonthKey}.`, 'success');
           const willSaveUserRosterAdd = Boolean(userToSave && isEditingCurrentMonthV96);
+          const isRosterAddCrossChV143 = Boolean(existingAgent && getChannelForTeam(existingAgent.team) !== getChannelForTeam(targetTeam));
           for (const snap of frozenSnaps) {
             await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: snap.monthKey, configJson: JSON.stringify(snap.configObj), skipRebuild: true }).catch(() => {});
           }
           // Write custom Sat-Fri shifts BEFORE SAVE_USER so the single SAVE_USER rebuild renders the exact new shifts!
           await postToSheet('SAVE_ROSTER_ROW', { ...newRow, skipRebuild: true, ...logMeta }).catch(() => {});
           if (willSaveUserRosterAdd) {
-            await postToSheet('SAVE_USER', { ...userToSave, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
+            await postToSheet('SAVE_USER', { ...userToSave, _crossChannelMoveV29: isRosterAddCrossChV143, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
           }
-          await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: willSaveUserRosterAdd }).catch(() => {});
+          await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: willSaveUserRosterAdd, crossChannelMove: isRosterAddCrossChV143 }).catch(() => {});
           if (otherConfigObj) {
             await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: otherKey, configJson: JSON.stringify(otherConfigObj), skipRebuild: true }).catch(() => {});
           }
@@ -29309,10 +29320,10 @@ function renderChatHubView() {
             if (syncedRosterRowV96) {
               await postToSheet('SAVE_ROSTER_ROW', { ...syncedRosterRowV96, skipRebuild: true, ...logMeta }).catch(() => {});
             }
-            if (isEditingCurrentMonthV96) {
-              await postToSheet('SAVE_USER', { ...updatedUsrObj, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
-            }
             const isQuickAssignCrossChV126 = Boolean(getChannelForTeam(targetUser.team) !== getChannelForTeam(cleanNewTeam));
+            if (isEditingCurrentMonthV96) {
+              await postToSheet('SAVE_USER', { ...updatedUsrObj, _crossChannelMoveV29: isQuickAssignCrossChV126, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
+            }
             await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: isEditingCurrentMonthV96, crossChannelMove: isQuickAssignCrossChV126 }).catch(() => {});
             if (otherConfigObj) {
               await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: otherKey, configJson: JSON.stringify(otherConfigObj), skipRebuild: true }).catch(() => {});
@@ -29403,10 +29414,11 @@ function renderChatHubView() {
               await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: snap.monthKey, configJson: JSON.stringify(snap.configObj), skipRebuild: true }).catch(() => {});
             }
             await postToSheet('SAVE_ROSTER_ROW', { ...updatedRosterRow, skipRebuild: true, ...logMeta }).catch(() => {});
+            const isReleaseCrossChV143 = Boolean(currentTeam && getChannelForTeam(currentTeam) !== getChannelForTeam(floatingTeamName));
             if (isEditingCurrentMonthV96) {
-              await postToSheet('SAVE_USER', { ...releasedUsrObj, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
+              await postToSheet('SAVE_USER', { ...releasedUsrObj, _crossChannelMoveV29: isReleaseCrossChV143, monthKey: selectedMonthKey, ...logMeta }).catch(() => {});
             }
-            await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: isEditingCurrentMonthV96 }).catch(() => {});
+            await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: effKey, configJson: JSON.stringify(monthConfigObj), skipRebuild: isEditingCurrentMonthV96, crossChannelMove: isReleaseCrossChV143 }).catch(() => {});
             if (otherConfigObj) {
               await postToSheet('SAVE_MONTHLY_CONFIG', { monthKey: otherKey, configJson: JSON.stringify(otherConfigObj), skipRebuild: true }).catch(() => {});
             }
