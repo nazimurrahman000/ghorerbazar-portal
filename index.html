@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v143)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v144)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -540,6 +540,15 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (2) Added explicit cross-channel flags (_crossChannelMoveV29 / crossChannelMove) to handleSaveRosterModalAdd,
      quickAssignAgentToTeam & handleReleaseAgentToFloatingPool so FB <-> WA moves from any UI screen always
      rebuild BOTH channels cleanly in Master & Mirror Google Sheets (zero ghost rows).
+   - TARGET SETUP RESPONSIVE HEADER + LIVE STAGGERED SAFETY RE-CHECK & SYNC QUEUE CLEANUP (V144 — ZERO APPS SCRIPT CHANGES):
+     (1) Fixed Target Setup & IDs header button overflow on narrower browser windows (stacked title cleanly
+     above a wrapping min-w-0 button toolbar while preserving V58 & V59 button injection hooks 100%).
+     (2) Added per-tab staggered 60-90s safety re-verify inside existing V68 3.5s poll (0 new timers, no
+     forceFresh Sheet lock) for all users (Agents + TLs + Supervisors) so normal 3.5s live sync stays
+     instant while preventing rare 5-6m stale ETag delays.
+     (3) Cleaned background sync queues: added USER_BELL_STATE to V60 skip list, fixed V60 identityOnly
+     SAVE_USER confirmation, deduplicated V56/V64 double startup flush, and made V57 MONTHLY_PROD_ pending
+     verification resolve active products from the entry's own month.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -12703,14 +12712,14 @@ function renderRankingAndComparison() {
         <div class="space-y-5">
           <!-- Clean 2-Row Organized Header & Filter Toolbar -->
           <div class="card-dynamic p-4 sm:p-5 bg-white border border-slate-200/90 shadow-xs space-y-3.5">
-            <!-- Row 1: Title + Master Control Buttons (Preserves V58 & V59 injection hooks!) -->
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-              <div class="flex flex-wrap items-center gap-2.5">
+            <!-- Row 1: Title + Master Control Buttons (V144 Responsive Wrap — Preserves V58 & V59 injection hooks!) -->
+            <div class="flex flex-col gap-3 pb-3 border-b border-slate-100 min-w-0">
+              <div class="flex flex-wrap items-center gap-2.5 min-w-0">
                 <h2 class="text-lg font-black text-slate-900"><i class="fa-solid fa-sliders text-blue-600 mr-2"></i>Target Setup & IDs (${monthLabel})</h2>
                 <span class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-black text-slate-700" id="agentsVisibleCountBadgeV128">${visibleUsersCountInitV128} / ${teamScopedUsersV128.length}</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-black text-emerald-700"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1"></span>${onlineCountInViewV128} Online</span>
               </div>
-              <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <div class="flex flex-wrap items-center gap-2 min-w-0 w-full">
                 ${isSuperAdmin(u) ? `
                 <button onclick="setTab('role_management')" class="h-9 px-3.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
                   <i class="fa-solid fa-user-shield"></i> Role & Feature Access
@@ -30430,6 +30439,7 @@ function renderChatHubView() {
         const leftoverMap = window.getUnconfirmedSheetWritesV56();
         const leftoverKeys = Object.keys(leftoverMap);
         if (leftoverKeys.length > 0) {
+          window._lastStartupSalesFlushMsV144 = Date.now();
           leftoverKeys.forEach(k => {
             window.transmitSingleUnconfirmedWriteV56(leftoverMap[k], false);
           });
@@ -31004,7 +31014,11 @@ function renderChatHubView() {
         const eps = 0.005;
         const sameNum = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < eps;
         const coreProdKeys = ['ajwa', 'pinkSalt', 'blackGarlic', 'sunHoney', 'bsHoney', 'gawaGhee'];
-        const activeProds = getActiveProductsForMonth(selectedMonthKey) || {};
+        const rawPendDateV144 = String(pendingEntry.date || '').replace(/^'/, '').trim();
+        const pendMkV144 = rawPendDateV144.startsWith('MONTHLY_PROD_')
+          ? rawPendDateV144.replace('MONTHLY_PROD_', '').trim()
+          : ((rawPendDateV144.length === 10 && rawPendDateV144.includes('/')) ? rawPendDateV144.substring(3) : selectedMonthKey);
+        const activeProds = getActiveProductsForMonth(pendMkV144 || selectedMonthKey) || {};
         const allProdKeys = Array.from(new Set([...coreProdKeys, ...Object.keys(activeProds)]));
 
         if (String(pendingEntry.date || '').startsWith('MONTHLY_PROD_')) {
@@ -32099,8 +32113,8 @@ function renderChatHubView() {
             );
           } else {
             htmlOut = htmlOut.replace(
-              '<div class="flex flex-wrap items-center gap-2 shrink-0">',
-              `<div class="flex flex-wrap items-center gap-2 shrink-0">${btnSprint}`
+              '<div class="flex flex-wrap items-center gap-2 min-w-0 w-full">',
+              `<div class="flex flex-wrap items-center gap-2 min-w-0 w-full">${btnSprint}`
             );
           }
         }
@@ -33227,11 +33241,13 @@ function renderChatHubView() {
           const uid = String(p.id || '').trim();
           const match = res.customUsers.find(u => String(u.id || '').trim() === uid);
           if (!match) return false;
+          const isIdOnlyV144 = (p.identityOnly === true || String(p.identityOnly || '') === 'true' || String(p.identityOnly || '') === '1');
           const nameOk = !p.name || String(match.name || '').replace(/\s*\(TL\)\s*/gi, '').trim() === String(p.name || '').replace(/\s*\(TL\)\s*/gi, '').trim();
+          const passOk = !p.pass || String(match.pass || '').trim() === String(p.pass || '').trim();
+          if (isIdOnlyV144) return nameOk && passOk;
           const teamOk = !p.team || normalizeTeamNameAlias(match.team) === normalizeTeamNameAlias(p.team);
           const gradeOk = !p.grade || String(match.grade || '').trim() === String(p.grade || '').trim();
           const tgtOk = p.baseTarget === undefined || Number(match.baseTarget || 0) === Number(p.baseTarget || 0);
-          const passOk = !p.pass || String(match.pass || '').trim() === String(p.pass || '').trim();
           return nameOk && teamOk && gradeOk && tgtOk && passOk;
         }
 
@@ -33308,7 +33324,7 @@ function renderChatHubView() {
         // Skip tracking high-frequency noisy keys like CHAT_AND_NOTICES / USER_AVATARS (they have their own handlers)
         if (action === 'SAVE_MONTHLY_CONFIG') {
           const mkCheck = String(payload.monthKey || '').trim();
-          if (mkCheck === 'CHAT_AND_NOTICES' || mkCheck === 'USER_AVATARS' || mkCheck.startsWith('USER_AVATARS_') || mkCheck === 'FRAUD_API_CONFIG') {
+          if (mkCheck === 'CHAT_AND_NOTICES' || mkCheck === 'USER_AVATARS' || mkCheck.startsWith('USER_AVATARS_') || mkCheck === 'FRAUD_API_CONFIG' || mkCheck === 'USER_BELL_STATE') {
             return _origPostToSheetV60(action, payload);
           }
         }
@@ -34992,9 +35008,11 @@ function renderChatHubView() {
       // Auto-flush any unconfirmed reports from previous session immediately on page load (even on Login screen!)
       window.addEventListener('load', () => {
         setTimeout(() => {
+          if ((Date.now() - (window._lastStartupSalesFlushMsV144 || 0)) < 5000) return;
           const mapNow = window.getUnconfirmedSheetWritesV56 ? window.getUnconfirmedSheetWritesV56() : {};
           const keys = Object.keys(mapNow);
           if (keys.length > 0) {
+            window._lastStartupSalesFlushMsV144 = Date.now();
             if (window.renderLiveSheetSyncBannerV56) {
               window.renderLiveSheetSyncBannerV56('SYNCING', `Auto-uploading ${keys.length} pending report(s) from previous session...`);
             }
@@ -36614,10 +36632,17 @@ function renderChatHubView() {
         let hasDeferredRebuildV118 = false;
         try { hasDeferredRebuildV118 = Boolean(localStorage.getItem('gb_deferred_sheet_rebuild_v118')); } catch (eDefV68) {}
 
+        if (!window._safetyReverifyIntervalMsV144) {
+          window._safetyReverifyIntervalMsV144 = 60000 + Math.floor(Math.random() * 30000);
+        }
+        const isSafetyReverifyDueV144 = window._lastFullCloudSyncMsV144
+          ? ((now - window._lastFullCloudSyncMsV144) >= window._safetyReverifyIntervalMsV144)
+          : false;
+
         if (isManualSync && canForceFreshSyncV80) {
           window._autoReconcileCfgTsV78 = {};
           pingQuery += `&forceFresh=1`;
-        } else if (window._hasReceivedFullCloudSyncV68 && window._lastCloudDataVersionV68 && !hasPendingSales && !hasPendingMeta && !hasDeferredRebuildV118) {
+        } else if (window._hasReceivedFullCloudSyncV68 && window._lastCloudDataVersionV68 && !hasPendingSales && !hasPendingMeta && !hasDeferredRebuildV118 && !isSafetyReverifyDueV144) {
           pingQuery += `&clientVer=${encodeURIComponent(window._lastCloudDataVersionV68)}`;
         }
 
@@ -36688,6 +36713,7 @@ function renderChatHubView() {
           return;
         }
         window._hasReceivedFullCloudSyncV68 = true;
+        window._lastFullCloudSyncMsV144 = Date.now();
         // V79: Bulletproof Auto-Reconcile for DO_APPROVED_DUTIES / LEAVE_RECORDS / DUTY_SWAPS / SHIFT_TIME_SWAPS
         // Uses CORS-readable GET (~0.3s with real server ACK!) + POST fallback so locally-saved approvals NEVER stay trapped!
         try {
@@ -36787,6 +36813,7 @@ function renderChatHubView() {
         executeInstantLogout = function() {
           window._lastCloudDataVersionV68 = '';
           window._hasReceivedFullCloudSyncV68 = false;
+          window._lastFullCloudSyncMsV144 = 0;
           window._lastManualSyncClickMsV81 = 0;
           return _origLogoutV68.apply(this, arguments);
         };
