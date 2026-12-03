@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v148)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v149)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -589,6 +589,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      header title & sidebar active button styling without rebuilding Sidebar, Header, or 21 hidden modals.
      (5) Lazy-rendered closed Bell dropdown body, O(1) memoized getUserAvatarStore() & getLocalUserEditsLockStore(),
      and batched Read/Write passes in attachTopTableScrollHelpers() (3x-5x faster tab switches, 0% sync compromise).
+   - DAILY SALES VS HEADER TOTAL ORDERS DISPLAY (V149 — ZERO LOGIC/SYNC/SPEED CHANGES):
+     Added clean, compact total Orders counts alongside Sales Amounts inside the Daily Sales Reports VS strip
+     header pills for All Channels (FB, WA & Floor) and Single-Channel (Facebook / WhatsApp Combined) views.
+     Automatically honors Date, Shift (All/Morning/Evening/Night), and Include TL Sales filters with 0ms overhead.
    - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -11967,6 +11971,9 @@ function renderRankingAndComparison() {
           const fbAmt = fbTeams.reduce((s, t) => s + t.amount, 0);
           const waAmt = waTeams.reduce((s, t) => s + t.amount, 0);
           const grandAmt = fbAmt + waAmt;
+          const fbOrd = fbTeams.reduce((s, t) => s + t.orders, 0);
+          const waOrd = waTeams.reduce((s, t) => s + t.orders, 0);
+          const grandOrd = fbOrd + waOrd;
           const fbShare = grandAmt > 0 ? Math.round((fbAmt / grandAmt) * 100) : 50;
           const waShare = grandAmt > 0 ? (100 - fbShare) : 50;
           const topTeam = allStatsRanked[0];
@@ -11986,14 +11993,14 @@ function renderRankingAndComparison() {
 
                 <!-- Slim Inline Channel Battle Pill (FB VS WA) — Clickable to filter by Channel -->
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onclick="setLogsScope('${logsFilterScope === 'ALL_FB' ? 'ALL' : 'ALL_FB'}')" title="Click to filter Facebook teams" class="h-6 px-2 rounded-lg text-[10px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${fbSelCls}">
-                    <i class="fa-brands fa-facebook-f text-[9px]"></i> FB: ৳${fbAmt.toLocaleString()} <span class="opacity-75">(${fbShare}%)</span>
+                  <button type="button" onclick="setLogsScope('${logsFilterScope === 'ALL_FB' ? 'ALL' : 'ALL_FB'}')" title="Click to filter Facebook teams • ${fbOrd.toLocaleString()} Total Orders" class="h-6 px-2 rounded-lg text-[10px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${fbSelCls}">
+                    <i class="fa-brands fa-facebook-f text-[9px]"></i><span>FB: ৳${fbAmt.toLocaleString()}</span><span class="opacity-45">•</span><span class="font-extrabold">${fbOrd.toLocaleString()} Ord</span><span class="opacity-70">(${fbShare}%)</span>
                   </button>
                   <span class="w-5 h-5 rounded-full bg-slate-900 text-amber-300 font-black text-[8px] inline-flex items-center justify-center shrink-0">VS</span>
-                  <button type="button" onclick="setLogsScope('${logsFilterScope === 'ALL_WA' ? 'ALL' : 'ALL_WA'}')" title="Click to filter WhatsApp teams" class="h-6 px-2 rounded-lg text-[10px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${waSelCls}">
-                    <i class="fa-brands fa-whatsapp text-[10px]"></i> WA: ৳${waAmt.toLocaleString()} <span class="opacity-75">(${waShare}%)</span>
+                  <button type="button" onclick="setLogsScope('${logsFilterScope === 'ALL_WA' ? 'ALL' : 'ALL_WA'}')" title="Click to filter WhatsApp teams • ${waOrd.toLocaleString()} Total Orders" class="h-6 px-2 rounded-lg text-[10px] font-black inline-flex items-center gap-1 cursor-pointer transition-all ${waSelCls}">
+                    <i class="fa-brands fa-whatsapp text-[10px]"></i><span>WA: ৳${waAmt.toLocaleString()}</span><span class="opacity-45">•</span><span class="font-extrabold">${waOrd.toLocaleString()} Ord</span><span class="opacity-70">(${waShare}%)</span>
                   </button>
-                  <span class="h-6 px-2.5 rounded-lg bg-slate-900 text-white text-[10px] font-black inline-flex items-center">Floor: ৳${grandAmt.toLocaleString()}</span>
+                  <span class="h-6 px-2.5 rounded-lg bg-slate-900 text-white text-[10px] font-black inline-flex items-center gap-1.5" title="All Channels Combined Floor Total"><span>Floor: ৳${grandAmt.toLocaleString()}</span><span class="opacity-40">|</span><span class="text-sky-300">${grandOrd.toLocaleString()} Ord</span></span>
                   ${collapseBtnHtml}
                 </div>
               </div>
@@ -12035,6 +12042,7 @@ function renderRankingAndComparison() {
         if (!channelTeams || channelTeams.length === 0) return '';
         const rawStats = channelTeams.map(computeTeamDailyStat);
         const channelTotalAmt = rawStats.reduce((s, t) => s + t.amount, 0);
+        const channelTotalOrd = rawStats.reduce((s, t) => s + t.orders, 0);
         const isFb = compMode === 'FACEBOOK';
         const chBadgeCls = isFb ? 'bg-blue-600 text-white' : 'bg-emerald-600 text-white';
         const chIcon = isFb ? 'fa-brands fa-facebook-f' : 'fa-brands fa-whatsapp';
@@ -12093,7 +12101,7 @@ function renderRankingAndComparison() {
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 ${topStatusPill}
-                <span class="h-6 px-2.5 rounded-lg bg-slate-900 text-white text-[10px] font-black inline-flex items-center">Combined: ৳${channelTotalAmt.toLocaleString()}</span>
+                <span class="h-6 px-2.5 rounded-lg bg-slate-900 text-white text-[10px] font-black inline-flex items-center gap-1.5" title="${chLabel} Channel Combined Total"><span>Combined: ৳${channelTotalAmt.toLocaleString()}</span><span class="opacity-40">|</span><span class="text-sky-300">${channelTotalOrd.toLocaleString()} Ord</span></span>
                 ${collapseBtnHtml}
               </div>
             </div>
