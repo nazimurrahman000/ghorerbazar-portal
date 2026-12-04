@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v151)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v152)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -604,6 +604,11 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (2) ALL CSV Daily Target columns (Monthly Performance single-agent, Date-Wise Summary & Daily Sales Reports) ALWAYS divide Actual Base Target by 26 (workingDaysDivisor) instead of 30/31 calendar days.
      (3) Incentive CSV always shows 100% Actual Base Target (TL team base sum & Agent base target) while keeping earned bonus amounts 100% identical to the Portal Incentive Tab.
      (4) Portal UI, Google Sheets & appscript-v40.js remain 100% untouched.
+   - DEEP AUDIT HARDENING — ATOMIC DYNAMIC SPRINT/PRODUCT SAVES, CLOUD-CONFIRMED SHEET SYNC & COMPLETE CSV SUMS (V152 — ZERO APPS SCRIPT CHANGES):
+     (1) Fixed dynamic Edit Sprint Rewards save bug: over110Rate & _v150Saved now save atomically inside handleSaveSprintRewardsConfigV58 BEFORE renderAppLayout() with ONE single V60-verified SAVE_MONTHLY_CONFIG POST (zero UI snap-back, zero double POST — 100% dynamic for Dec 2026 & all future months).
+     (2) Fixed Sync Sheet (12/2026+) race condition in handleForceSyncBothSheetsNow: uses cloud-confirmed gb_deferred_sheet_rebuild_v118 waiting on CFG_<mk> & CFG_WA_<mk> before dispatching REBUILD_SHEETS (100% guaranteed on 1st click, 0 new timers).
+     (3) Fixed renderIncentiveTabView TL row replacement to anchor strictly by TL ID (ID: <uid>), preventing column collision when two TLs share identical milestone status/amount.
+     (4) Upgraded handleAddCustomProductSlot & handleSaveProductConfig for future-month dynamic editing (sprintSlot, unit L/kg, tlBonus90/100, _v150Saved, unit-aware preview) and added exact TOTAL sum rows to Sprint & Floor Ranking CSVs + dynamic (L)/(KG) headers in Monthly Performance CSV.
    - CSV Exports use Actual Base Target ÷ 26 (working days); Google Sheets use Actual Base Target.
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -6494,7 +6499,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         'SL', 'Emp ID', 'Agent Name', 'Team', 'Grade',
         'Base Target (BDT)', 'Working Target (+5%)', 'Leads', 'Orders', 'Conv. Ratio (%)',
         'Achieved Revenue (BDT)', 'Remaining (BDT)', 'Achieved (%)',
-        ...prodKeys.map(k => `${activeProdsMp[k].name} (KG)`)
+        ...prodKeys.map(k => `${activeProdsMp[k].name} (${(typeof window.getProductUnitLabelV150 === 'function' ? window.getProductUnitLabelV150(activeProdsMp[k]) : 'kg').toUpperCase()})`)
       ];
 
       let totBase = 0, totWork = 0, totLeads = 0, totOrders = 0, totRev = 0;
@@ -9978,6 +9983,25 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         r.rewardMetaCsv && r.rewardMetaCsv.hasReward ? (r.rewardMetaCsv.isHit ? 'Unlocked' : 'On 100% Hit') : '-'
       ]);
 
+      const spTotWork = rows.reduce((s, r) => s + (Number(r.workTgt) || 0), 0);
+      const spTotLeads = rows.reduce((s, r) => s + (Number(r.activeSprintLeads) || 0), 0);
+      const spTotOrders = rows.reduce((s, r) => s + (Number(r.activeSprintOrders) || 0), 0);
+      const spTotConv = spTotLeads > 0 ? ((spTotOrders / spTotLeads) * 100).toFixed(2) + '%' : '0.00%';
+      const spTotGoal = rows.reduce((s, r) => s + (Number(r.curGoal) || 0), 0);
+      const spTotSales = rows.reduce((s, r) => s + (Number(r.curSales) || 0), 0);
+      const spTotRem = Math.max(0, spTotGoal - spTotSales);
+      const spTotDaily = rows.reduce((s, r) => s + (Number(r.sprintDaily ? r.sprintDaily.dailyTarget : 0) || 0), 0);
+      const spTotPct = spTotGoal > 0 ? ((spTotSales / spTotGoal) * 100).toFixed(2) + '%' : '0.00%';
+      const spTotRewWon = rows.reduce((s, r) => s + (r.rewardMetaCsv && r.rewardMetaCsv.isHit ? (Number(r.rewardMetaCsv.baseReward) || 0) : 0), 0);
+      const spTotRewPool = rows.reduce((s, r) => s + (r.rewardMetaCsv && r.rewardMetaCsv.hasReward ? (Number(r.rewardMetaCsv.baseReward) || 0) : 0), 0);
+      csvRows.push([
+        'TOTAL', 'ALL', `GRAND TOTAL (${rows.length} Agents)`, sprintTabTeamScope, '-', spTotWork,
+        spTotLeads, spTotOrders, spTotConv,
+        spTotGoal, spTotSales, spTotRem,
+        spTotDaily, '-', spTotPct,
+        spTotRewWon, `Won of ৳${spTotRewPool.toLocaleString()} pool`
+      ]);
+
       const safeMonth = selectedMonthKey.replace('/', '-');
       downloadPortalCsvFile(`Sprint_${effPhase}_Only_${sprintTabTeamScope.replace(/\s+/g, '_')}_${safeMonth}.csv`, headers, csvRows);
     }
@@ -10481,6 +10505,17 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
         r.orders,
         r.conv
       ]);
+      const rkTotRev = rankedAgents.reduce((s, r) => s + (Number(r.revenue) || 0), 0);
+      const rkTotTgt = rankedAgents.reduce((s, r) => s + (Number(r.workTgt) || 0), 0);
+      const rkTotLeads = rankedAgents.reduce((s, r) => s + (Number(r.leads) || 0), 0);
+      const rkTotOrders = rankedAgents.reduce((s, r) => s + (Number(r.orders) || 0), 0);
+      const rkTotPct = rkTotTgt > 0 ? ((rkTotRev / rkTotTgt) * 100).toFixed(1) + '%' : '0.0%';
+      const rkTotConv = rkTotLeads > 0 ? ((rkTotOrders / rkTotLeads) * 100).toFixed(2) + '%' : '0.00%';
+      rows.push([
+        'TOTAL', 'ALL', `GRAND TOTAL (${rankedAgents.length} Agents)`, getActiveChannelMeta().name, '-',
+        rkTotPct, rkTotRev, rkTotTgt, rkTotLeads, rkTotOrders, rkTotConv
+      ]);
+
       const safeMonth = selectedMonthKey.replace('/', '-');
       const chSlug = getActiveChannelMeta().name.replace(/\s+/g, '_');
       downloadPortalCsvFile(`Floor_Ranking_${chSlug}_${effSort}_Wise_${safeMonth}.csv`, headers, rows);
@@ -31693,14 +31728,19 @@ function renderChatHubView() {
         const sampleProds = configs[targetKeys[0]]?.products || {};
         const idx = Object.keys(sampleProds).length;
         const st = EXTRA_PRODUCT_STYLES[idx % EXTRA_PRODUCT_STYLES.length];
+        const isDecPlusAdd = typeof window.isDec2026OrLaterV150 === 'function' && window.isDec2026OrLaterV150(selectedMonthKey);
         const newProdObj = {
           name: 'New Product ' + (idx + 1),
+          sprintSlot: 'FULL',
           targetKg: 25,
+          unit: 'kg',
           entryPct: 90,
           bonus90: 500,
           bonus100: 1000,
+          tlBonus90: 0,
+          tlBonus100: 0,
           item100: '',
-          extraRateTk: 50,
+          extraRateTk: isDecPlusAdd ? 0 : 50,
           extraUnitKg: 1,
           extraUnitLabel: 'kg',
           style: st.style,
@@ -31708,7 +31748,8 @@ function renderChatHubView() {
           bar: st.bar,
           icon: st.icon,
           enabled: true,
-          isCustom: true
+          isCustom: true,
+          _v150Saved: true
         };
         targetKeys.forEach(tk => {
           if (!configs[tk]) configs[tk] = { users: {}, products: {} };
@@ -31754,8 +31795,10 @@ function renderChatHubView() {
           const enEl = document.getElementById(`cfg_en_${k}`);
           const nameEl = document.getElementById(`cfg_name_${k}`);
           const kgEl = document.getElementById(`cfg_kg_${k}`);
+          const uEl = document.getElementById(`cfg_unit_${k}`);
+          const uTxt = uEl ? uEl.value : (typeof window.getProductUnitLabelV150 === 'function' ? window.getProductUnitLabelV150(allProdsPrev[k]) : 'kg');
           if (nameEl && (!enEl || enEl.checked)) {
-            previewLines.push(`<strong>${nameEl.value.trim() || allProdsPrev[k].name}</strong>: ${Number(kgEl?.value) || allProdsPrev[k].targetKg} kg`);
+            previewLines.push(`<strong>${nameEl.value.trim() || allProdsPrev[k].name}</strong>: ${Number(kgEl?.value) || allProdsPrev[k].targetKg} ${uTxt}`);
           }
         });
         const applyBothEl = document.getElementById('cfg_prod_applyBothCh');
@@ -32162,12 +32205,15 @@ function renderChatHubView() {
           const s1 = Number(document.getElementById(`cfg_sr_${g}_s1`)?.value) || 0;
           const s2 = Number(document.getElementById(`cfg_sr_${g}_s2`)?.value) || 0;
           const s3 = Number(document.getElementById(`cfg_sr_${g}_s3`)?.value) || 0;
+          const over110El = document.getElementById(`cfg_sr_${g}_over110Rate`);
           srMap[g] = {
             s1, s2, s3,
             totalReward: s1 + s2 + s3,
             total100: Number(document.getElementById(`cfg_sr_${g}_total100`)?.value) || 0,
             all3: Number(document.getElementById(`cfg_sr_${g}_all3`)?.value) || 0,
-            any2Extra: Number(document.getElementById(`cfg_sr_${g}_any2Extra`)?.value) || 0
+            any2Extra: Number(document.getElementById(`cfg_sr_${g}_any2Extra`)?.value) || 0,
+            over110Rate: over110El ? (Number(over110El.value) || 0) : (typeof window.isDec2026OrLaterV150 === 'function' && window.isDec2026OrLaterV150(selectedMonthKey) ? 1000 : 0),
+            _v150Saved: true
           };
         });
 
@@ -37991,7 +38037,12 @@ window.addEventListener('load', init);
               ? `<div class="flex flex-wrap gap-1 mt-1.5">${tl.tlProdBadges.map(b => `<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold">📦 ${b}</span>`).join('')}</div>`
               : `<div class="text-[10px] font-bold text-slate-400 mt-0.5">Drive Product: 0 unlocked yet (Team Sum 90% / 100%)</div>`;
             const newTlCell = `<td class="p-3.5 text-center font-black ${(tl.tlSalesMoney || 0) > 0 ? 'text-indigo-700' : 'text-slate-400'}">৳${(tl.tlSalesMoney || 0).toLocaleString()}</td>\n                      <td class="p-3.5 text-center font-black ${(tl.tlProdMoney || 0) > 0 ? 'text-emerald-600' : 'text-slate-400'}">৳${(tl.tlProdMoney || 0).toLocaleString()}</td>\n                      <td class="p-3.5 text-center">\n                        <span class="px-3 py-1 rounded-xl ${(tl.tlTotalMoney || 0) > 0 ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-500'} font-black text-sm">৳${(tl.tlTotalMoney || 0).toLocaleString()}</span>\n                      </td>\n                      <td class="p-3.5 text-[11px] font-bold text-slate-700 whitespace-normal min-w-[260px]"><div>${tl.tlStatusLabel}</div>${prodBadgesHtml}</td>`;
-            htmlOut = htmlOut.replace(oldTlCell, newTlCell);
+            const rowAnchor = `ID: ${tl.user.id} •`;
+            const rowPos = htmlOut.indexOf(rowAnchor);
+            const cellPos = rowPos !== -1 ? htmlOut.indexOf(oldTlCell, rowPos) : htmlOut.indexOf(oldTlCell);
+            if (cellPos !== -1) {
+              htmlOut = htmlOut.slice(0, cellPos) + newTlCell + htmlOut.slice(cellPos + oldTlCell.length);
+            }
           });
 
           // 4) Update Agent Table Sprint Header Label to clarify "+ 110%+"
@@ -38736,41 +38787,7 @@ window.addEventListener('load', init);
         };
       }
 
-      const _origSaveSprintRewV150 = window.handleSaveSprintRewardsConfigV58;
-      if (typeof _origSaveSprintRewV150 === 'function') {
-        window.handleSaveSprintRewardsConfigV58 = function(e) {
-          const draftOver110 = {};
-          ['A+', 'A', 'A-', 'B', 'C'].forEach(g => {
-            const el = document.getElementById(`cfg_sr_${g}_over110Rate`);
-            if (el) draftOver110[g] = Number(el.value) || 0;
-          });
-          const _origOpenConfirmTmp = openConfirmWarningModal;
-          openConfirmWarningModal = function(t, m, b, cb, lbl, isW) {
-            openConfirmWarningModal = _origOpenConfirmTmp;
-            return _origOpenConfirmTmp(t, m, b, async () => {
-              await cb();
-              const ch = window._sprintModalChannelV58 || (activeChannel === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK');
-              const effKey = ch === 'WHATSAPP' ? `WA_${selectedMonthKey}` : selectedMonthKey;
-              let configs = getStored('monthly_configs', {});
-              if (configs[effKey] && configs[effKey].sprintRewards) {
-                Object.keys(draftOver110).forEach(g => {
-                  if (configs[effKey].sprintRewards[g]) {
-                    configs[effKey].sprintRewards[g].over110Rate = draftOver110[g];
-                    configs[effKey].sprintRewards[g]._v150Saved = true;
-                  }
-                });
-                setStored('monthly_configs', configs);
-                postToSheet('SAVE_MONTHLY_CONFIG', {
-                  monthKey: effKey,
-                  configJson: JSON.stringify(configs[effKey]),
-                  skipRebuild: true
-                }).catch(() => {});
-              }
-            }, lbl, isW);
-          };
-          return _origSaveSprintRewV150(e);
-        };
-      }
+      // V152: over110Rate & _v150Saved are saved atomically inside handleSaveSprintRewardsConfigV58 (1 single V60-verified POST, zero snap-back).
 
       // -----------------------------------------------------------------------
       // 8. AUTO-SYNC DEC 2026+ PRODUCTS TO MASTER + MIRROR GOOGLE SHEETS
@@ -38780,26 +38797,48 @@ window.addEventListener('load', init);
       handleForceSyncBothSheetsNow = function() {
         if (!isSuperAdmin(currentUser)) return;
         const mk = selectedMonthKey;
-        if (window.isDec2026OrLaterV150(mk)) {
-          const configs = getStored('monthly_configs', {});
-          const activeDecProds = getAllConfiguredProductsForMonth(mk);
-          const stampedProds = {};
-          Object.keys(activeDecProds).forEach(k => {
-            stampedProds[k] = { ...activeDecProds[k], _v150Saved: true };
-          });
-          [mk, `WA_${mk}`].forEach(tk => {
-            if (!configs[tk]) configs[tk] = { users: {}, products: {} };
-            configs[tk].products = { ...stampedProds };
-            postToSheet('SAVE_MONTHLY_CONFIG', {
-              monthKey: tk,
-              configJson: JSON.stringify(configs[tk]),
-              skipRebuild: true
-            }).catch(() => {});
-          });
-          setStored('monthly_configs', configs);
-          markLocalUserOrConfigMutatedNow();
+        if (!window.isDec2026OrLaterV150(mk)) {
+          return _origForceSyncSheetsV150();
         }
-        return _origForceSyncSheetsV150();
+        const elapsed = Date.now() - (window._lastForceSheetSyncAtV118 || 0);
+        if (elapsed < 10000) {
+          const waitSec = Math.ceil((10000 - elapsed) / 1000);
+          showPortalToast('Sheet Sync In Progress', `Please wait ${waitSec}s before triggering another full Sheet rebuild.`, 'warning');
+          return;
+        }
+        window._lastForceSheetSyncAtV118 = Date.now();
+
+        const configs = getStored('monthly_configs', {});
+        const activeDecProds = getAllConfiguredProductsForMonth(mk);
+        const stampedProds = {};
+        Object.keys(activeDecProds).forEach(k => {
+          stampedProds[k] = { ...activeDecProds[k], _v150Saved: true };
+        });
+        const targetCfgKeys = [mk, `WA_${mk}`];
+        targetCfgKeys.forEach(tk => {
+          if (!configs[tk]) configs[tk] = { users: {}, products: {} };
+          configs[tk].products = { ...stampedProds };
+        });
+        setStored('monthly_configs', configs);
+        markLocalUserOrConfigMutatedNow();
+
+        // V152: Queue cloud-confirmed deferred REBUILD_SHEETS so Google Sheets rebuilds ONLY AFTER both product configs are 100% saved!
+        localStorage.setItem('gb_deferred_sheet_rebuild_v118', JSON.stringify({
+          monthKey: mk,
+          monthKeys: [mk],
+          waitMetaKeys: targetCfgKeys.map(tk => `CFG_${tk}`),
+          actionLabel: 'Drive Product Sync',
+          queuedAt: Date.now()
+        }));
+
+        showPortalToast(`Syncing ${mk} Products & Sheets...`, `Saving ${mk} Drive Products first, then auto-rebuilding Master & 2nd Mirror Sheets...`, 'success');
+        targetCfgKeys.forEach(tk => {
+          postToSheet('SAVE_MONTHLY_CONFIG', {
+            monthKey: tk,
+            configJson: JSON.stringify(configs[tk]),
+            skipRebuild: true
+          }).catch(() => {});
+        });
       };
 
       // -----------------------------------------------------------------------
