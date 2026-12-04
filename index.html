@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v152)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v153)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -609,7 +609,10 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      (2) Fixed Sync Sheet (12/2026+) race condition in handleForceSyncBothSheetsNow: uses cloud-confirmed gb_deferred_sheet_rebuild_v118 waiting on CFG_<mk> & CFG_WA_<mk> before dispatching REBUILD_SHEETS (100% guaranteed on 1st click, 0 new timers).
      (3) Fixed renderIncentiveTabView TL row replacement to anchor strictly by TL ID (ID: <uid>), preventing column collision when two TLs share identical milestone status/amount.
      (4) Upgraded handleAddCustomProductSlot & handleSaveProductConfig for future-month dynamic editing (sprintSlot, unit L/kg, tlBonus90/100, _v150Saved, unit-aware preview) and added exact TOTAL sum rows to Sprint & Floor Ranking CSVs + dynamic (L)/(KG) headers in Monthly Performance CSV.
-   - CSV Exports use Actual Base Target ÷ 26 (working days); Google Sheets use Actual Base Target.
+   - CSV ÷26 MONTHLY TOTAL CAP & AI ERP SACHET FILTER-CHIP HARDENING (V153 — ZERO PORTAL UI/NOV/SYNC CHANGES):
+     (1) Fixed exportDateWiseSummaryCsv & exportDailySalesLeaderboardCsv (All-Month mode) so dividing Base Target by 26 NEVER inflates the bottom GRAND TOTAL target sum above the real Monthly Actual Base Target on 27–31 day months (capped cleanly at Actual Base Target; single-day exports keep exact Base ÷ 26 sum).
+     (2) Hardened V150 AI ERP parseErpProductSummaryRow: advances skuEndIdx strictly past sachet/weight/BOX patterns and requires genuine ERP row columns so wrapped ERP filter chips (e.g. Black Seed Sachet Box 360 gm without sold qty) NEVER trigger false quantities; supports OCR variants (15gm×24, 15×24, 8gm×24, 8gm×12, Sukkari75O, 500m1); and renderAiDetectedPreviewTable resolves labels from the detected report's own monthKey (Nov vs Dec).
+   - CSV Exports use Actual Base Target ÷ 26 (working days, capped at Actual Base Target in monthly totals); Google Sheets use Actual Base Target.
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
      Mark Read, Clear All, or single dismiss MUST update IN-PLACE via
@@ -6620,7 +6623,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       });
 
       const totalConv = sumLeads > 0 ? ((sumOrders / sumLeads) * 100).toFixed(2) + '%' : '0.00%';
-      const sumDailyTargetsForActiveDays = dailyTarget * (rows.length || 1);
+      const sumDailyTargetsForActiveDays = Math.min(workingTarget, dailyTarget * (rows.length || 1));
       const totalAchPct = workingTarget > 0 ? ((sumAmount / workingTarget) * 100).toFixed(1) + '% of Month' : '0.0%';
 
       rows.push([
@@ -22187,19 +22190,28 @@ function renderChatHubView() {
 
         const headers = ['Rank', 'Date', 'Emp ID', 'Agent Name', 'Team', 'Leads', 'Orders', 'Conv. Ratio (%)', 'Sales Amount (BDT)', 'Daily Target (BDT)', 'Daily Achieved (%)'];
         let sumL = 0, sumO = 0, sumAmt = 0, sumTgt = 0;
+        const agentCumTgtMapV153 = new Map();
         const rows = dateSales.map((s, idx) => {
           const agObj = allUsersOmni.find(usr => String(usr.id) === String(s.userId)) || u;
           const workTgt = calcWorkingTargetFromBase(Number(agObj.baseTarget) || 0, agObj.team);
           const dTgt = Math.round(workTgt / ((typeof window.getWorkingDaysDivisorForMonthV59 === 'function') ? (Number(window.getWorkingDaysDivisorForMonthV59(agObj.team, selectedMonthKey)) || 26) : 26));
           const l = Number(s.leads) || 0, o = Number(s.orders) || 0, amt = Number(s.amount) || 0;
           sumL += l; sumO += o; sumAmt += amt; sumTgt += dTgt;
+          const uidK = String(s.userId).trim();
+          const prevAcc = agentCumTgtMapV153.get(uidK) || { cum: 0, cap: workTgt };
+          prevAcc.cum += dTgt;
+          prevAcc.cap = Math.max(prevAcc.cap, workTgt);
+          agentCumTgtMapV153.set(uidK, prevAcc);
           const conv = l > 0 ? ((o / l) * 100).toFixed(2) + '%' : '0.00%';
           const ach = dTgt > 0 ? Math.round((amt / dTgt) * 100) + '%' : '0%';
           return [idx + 1, s.date, s.userId, s.userName, s.team, l, o, conv, amt, dTgt, ach];
         });
+        const effSumTgtV153 = (reportsDateFilter === 'ALL')
+          ? Array.from(agentCumTgtMapV153.values()).reduce((acc, v) => acc + Math.min(v.cap, v.cum), 0)
+          : sumTgt;
         const totConv = sumL > 0 ? ((sumO / sumL) * 100).toFixed(2) + '%' : '0.00%';
-        const totAch = sumTgt > 0 ? Math.round((sumAmt / sumTgt) * 100) + '%' : '0%';
-        rows.push(['TOTAL', reportsDateFilter, 'ALL', `TOTAL (${rows.length} Entries)`, logsFilterScope, sumL, sumO, totConv, sumAmt, sumTgt, totAch]);
+        const totAch = effSumTgtV153 > 0 ? Math.round((sumAmt / effSumTgtV153) * 100) + '%' : '0%';
+        rows.push(['TOTAL', reportsDateFilter, 'ALL', `TOTAL (${rows.length} Entries)`, logsFilterScope, sumL, sumO, totConv, sumAmt, effSumTgtV153, totAch]);
         const shiftSlugV82 = activeShiftCsvV82 !== 'ALL' ? `_${activeShiftCsvV82}` : '';
         downloadPortalCsvFile(`Daily_Sales_Report_${(reportsDateFilter || selectedMonthKey).replace(/\//g, '-')}${shiftSlugV82}.csv`, headers, rows);
       };
@@ -38916,8 +38928,8 @@ window.addEventListener('load', init);
         let decSku = null;
         let skuEndIdx = 0;
 
-        // 1) Explicit Sukkari750 SKU -> ALWAYS 500g (0.5 kg), NEVER 750g!
-        const suk750M = raw.match(/\bsukkari\s*750\b/i);
+        // 1) Explicit Sukkari750 SKU -> ALWAYS 500g (0.5 kg), NEVER 750g! (also tolerates OCR '75O')
+        const suk750M = raw.match(/\bsukkari\s*75[0o]\b/i);
         if (suk750M) {
           decSku = { cat: 'ajwa', unitKg: 0.5, label: '500g (Sukkari750)', unit: 'kg' };
           skuEndIdx = suk750M.index + suk750M[0].length;
@@ -38949,27 +38961,38 @@ window.addEventListener('load', init);
           const isCoco = /coconut\s*oil/i.test(lower);
           const isSukkari = /sukkari|mufattal|malaki/i.test(lower);
 
-          if (isBS && (/\(?\s*15\s*[x×*]\s*24\s*\)?|360\s*gm?/i.test(lower))) {
+          const m15x24 = lower.match(/(?:\(?\s*15\s*(?:gm|g)?\s*[x×*]\s*24\s*(?:pcs?)?\s*\)?(?:\s*\(?box\)?)?(?:\s*360\s*gm?)?|360\s*gm?\b)/i);
+          const m8x24 = lower.match(/(?:\(?\s*8\s*(?:gm|g)?\s*[x×*]\s*24\s*(?:pcs?)?\s*\)?(?:\s*\(?box\)?)?(?:\s*192\s*gm?)?|192\s*gm?\b)/i);
+          const mAtc12 = lower.match(/(?:8\s*(?:gm|g)?\s*(?:atc\s*box\s*12\s*pcs?|[x×*]\s*12\s*(?:pcs?)?)|atc\s*box\s*12\s*pcs?|12\s*pcs?\b|96\s*gm?\b)/i);
+
+          if (isBS && m15x24) {
             decSku = { cat: 'bsHoney', unitKg: 0.36, label: '15×24 Sachet (360g)', unit: 'kg' };
-          } else if (isBS && (/\(?\s*8\s*[x×*]\s*24\s*\)?|192\s*gm?/i.test(lower))) {
+            skuEndIdx = m15x24.index + m15x24[0].length;
+          } else if (isBS && m8x24) {
             decSku = { cat: 'bsHoney', unitKg: 0.192, label: '8×24 Sachet (192g)', unit: 'kg' };
-          } else if (isLychee && (/15\s*g\s*[x×*]\s*24|360\s*gm?/i.test(lower))) {
+            skuEndIdx = m8x24.index + m8x24[0].length;
+          } else if (isLychee && m15x24) {
             decSku = { cat: 'blackGarlic', unitKg: 0.36, label: '15g×24 BOX (360g)', unit: 'kg' };
-          } else if (isLychee && (/8\s*g\s*[x×*]\s*24|192\s*gm?/i.test(lower))) {
+            skuEndIdx = m15x24.index + m15x24[0].length;
+          } else if (isLychee && m8x24) {
             decSku = { cat: 'blackGarlic', unitKg: 0.192, label: '8g×24 BOX (192g)', unit: 'kg' };
-          } else if (isLychee && (/atc\s*box|12\s*pc|96\s*gm?/i.test(lower))) {
+            skuEndIdx = m8x24.index + m8x24[0].length;
+          } else if (isLychee && mAtc12) {
             decSku = { cat: 'blackGarlic', unitKg: 0.096, label: '8g×12 ATC BOX (96g)', unit: 'kg' };
-          } else if (isSun && (/15\s*g\s*[x×*]\s*24|360\s*gm?/i.test(lower))) {
+            skuEndIdx = mAtc12.index + mAtc12[0].length;
+          } else if (isSun && m15x24) {
             decSku = { cat: 'sunHoney', unitKg: 0.36, label: '15g×24 BOX (360g)', unit: 'kg' };
-          } else if (isSun && (/8\s*g\s*[x×*]\s*24|192\s*gm?/i.test(lower))) {
+            skuEndIdx = m15x24.index + m15x24[0].length;
+          } else if (isSun && m8x24) {
             decSku = { cat: 'sunHoney', unitKg: 0.192, label: '8g×24 BOX (192g)', unit: 'kg' };
+            skuEndIdx = m8x24.index + m8x24[0].length;
           } else if (isOlive || isCoco || isLychee || isSukkari) {
             const cat = isOlive ? 'pinkSalt' : (isCoco ? 'gawaGhee' : (isLychee ? 'blackGarlic' : 'ajwa'));
             const unit = (isOlive || isCoco) ? 'L' : 'kg';
             const hasErpCols = /\b[A4][0O]{1,5}\d{1,6}\b|ghorer\s*bazar|\b894\d{7,10}\b|[৳$]\s*\d/i.test(raw);
             if (!hasErpCols) {
               const normDec = lower.replace(/(\d),(\d)/g, '$1.$2');
-              const dm = normDec.match(/(\d+(?:\.\d+)?)\s*(kg|kq|k9|gm|qm|9m|g|l|ltr|liter|litre|ml)\b/i);
+              const dm = normDec.match(/(\d+(?:\.\d+)?)\s*(kg|kq|k9|gm|qm|9m|g|l|ltr|liter|litre|ml|m1)\b/i);
               if (dm) {
                 const v = parseFloat(dm[1]) || 0;
                 const uStr = dm[2].toLowerCase();
@@ -38978,12 +39001,12 @@ window.addEventListener('load', init);
               }
             }
             let uWeight = 1.0, uLbl = `1${unit}`;
-            const wm = lower.match(/(?<![.\d])(1000|500|250|200|400|100|1|3|5|0\.5|0\.25)\s*(kg|gm|g|liter|litre|ltr|l|ml)\b/i);
+            const wm = lower.match(/(?<![.\d])(1000|500|250|200|400|100|1|3|5|0\.5|0\.25)\s*(kg|gm|g|liter|litre|ltr|l|ml|m1)\b/i);
             if (wm) {
               const wn = parseFloat(wm[1]) || 1;
               const wu = wm[2].toLowerCase();
               uWeight = (wu.startsWith('k') || wu.startsWith('l')) ? wn : (wn / 1000);
-              uLbl = `${wn}${wu}`;
+              uLbl = `${wn}${wu === 'm1' ? 'ml' : wu}`;
               skuEndIdx = wm.index + wm[0].length;
             }
             decSku = { cat, unitKg: uWeight, label: uLbl, unit };
@@ -38991,7 +39014,8 @@ window.addEventListener('load', init);
         }
 
         if (decSku) {
-          const hasErpCols = Boolean(skuEndIdx > 0) || /ghorer\s*bazar|\b894\d{7,10}\b|[৳$]\s*\d|\bbox\b|sachet/i.test(raw);
+          // V153: Strictly require ERP table columns or a valid trailing qty AFTER skuEndIdx (stops filter chips from false-matching!)
+          const hasErpCols = /ghorer\s*bazar|\b894\d{7,10}\b|[৳$]\s*\d|\b0[.,]00\b/i.test(raw) || Boolean(skuEndIdx > 0 && /\s\d{1,4}\s*$/.test(raw.substring(skuEndIdx)));
           if (hasErpCols) {
             const qty = extractErpSoldQtyV150(raw, skuEndIdx);
             if (qty > 0) {
@@ -39037,11 +39061,14 @@ window.addEventListener('load', init);
       const _origRenderAiPreviewV150 = renderAiDetectedPreviewTable;
       renderAiDetectedPreviewTable = function() {
         _origRenderAiPreviewV150();
-        if (!window.isDec2026OrLaterV150(selectedMonthKey)) return;
+        const recMkV153 = (Array.isArray(aiDetectedRecords) && aiDetectedRecords[0] && aiDetectedRecords[0].monthKey)
+          ? aiDetectedRecords[0].monthKey
+          : selectedMonthKey;
+        if (!window.isDec2026OrLaterV150(recMkV153)) return;
         try {
           const headlineEl = document.getElementById('aiSummaryHeadline');
           const detailsEl = document.getElementById('aiSummaryDetails');
-          const ap = getActiveProductsForMonth(selectedMonthKey);
+          const ap = getActiveProductsForMonth(recMkV153);
           const replaceLegacy = (txt) => {
             if (!txt) return txt;
             return txt
