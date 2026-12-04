@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v149)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v151)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -593,7 +593,18 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
      Added clean, compact total Orders counts alongside Sales Amounts inside the Daily Sales Reports VS strip
      header pills for All Channels (FB, WA & Floor) and Single-Channel (Facebook / WhatsApp Combined) views.
      Automatically honors Date, Shift (All/Morning/Evening/Night), and Include TL Sales filters with 0ms overhead.
-   - CSV Exports & Google Sheets use Actual Base Target / exact calendar days (28/29/30/31).
+   - DECEMBER 2026+ SPRINT DRIVE PRODUCTS (L/KG), TL PRODUCT BONUS, NEW SPRINT + AFTER-110% RULE, 24-SKU AI IMPORTER & MISSING TAB DEFAULT (V150 — ZERO APPS SCRIPT CHANGES, NOV 2026 100% UNTOUCHED):
+     (1) Sprint-Wise 6 Drive Products (strictly for >=12/2026; 11/2026 100% untouched): S1 Black Seed Honey (26.65 kg) & Glarvest Olive Oil (3.79 L); S2 Lychee Flower Honey (18.65 kg) & Virgin Coconut Oil (12.44 L); S3 Sundarban Honey (31.61 kg) & Sukkari Mufattal Malaki (5.70 kg). Olive Oil & Coconut Oil display 'L' unit everywhere; no 100%+ extra bonus (extraRateTk=0); TL personal product target=0 with team-sum 90%/100% TL Drive Product Bonus (up to ৳8,700) synced across Dashboard, Drive Product tab, Incentive tab & CSV. Slim S1|S2|S3|All-6 switcher defaults to active sprint (2 cards/columns).
+     (2) Dec 2026+ Sprint & Sales Incentive (FB & WA equal rewards, Any 2 +৳500 disabled=0): A+ (3500/2800/2800, 100% 8000, All3 10000), A (3500/2625/2625, 7500, 9500), A- (3000/2400/2400, 7000, 9000), B (3000/2250/2250, 6500, 8500), C (2500/2150/2150, 6000, 8000) + After-110% Bonus (+৳1,000 per full 1 Lac above Working Target (+5%) * 110%, even if a sprint was missed without granting All 3). TL Sales Milestone stays 80%(8000)/90%(10000)/100%(12000) + TL Drive Product Bonus.
+     (3) AI Smart ERP Importer upgraded with all 24 Dec SKU codes (A000337..A000903, Sukkari750=500g, 15g*24=0.36kg, 8g*24=0.192kg, 8gm*12=0.096kg, L/ml conversion) & dynamic month product headers/units while keeping Nov 2026 SKU parsing intact.
+     (4) Missing & Leave Tab now opens on 'ALL' teams within the TL's active channel by default (1-click single team filter preserved).
+     (5) Clicking 'Sync Sheet (12/2026)' auto-pushes active Dec product configs before REBUILD_SHEETS so Master + 2nd Mirror Google Sheets update cleanly with appscript-v40.js.
+   - ALL CSV EXPORTS STRICT BASE TARGET & ÷26 DAILY TARGET RULE (V151 — ZERO PORTAL UI/SYNC/SPEED CHANGES):
+     (1) EVERY CSV export (Monthly Performance, Date-Wise Summary, Daily Sales Reports, Sprint Target, Floor Ranking & Incentive Report) ALWAYS uses 100% Actual Base Target (NO +5%) in its Target column.
+     (2) ALL CSV Daily Target columns (Monthly Performance single-agent, Date-Wise Summary & Daily Sales Reports) ALWAYS divide Actual Base Target by 26 (workingDaysDivisor) instead of 30/31 calendar days.
+     (3) Incentive CSV always shows 100% Actual Base Target (TL team base sum & Agent base target) while keeping earned bonus amounts 100% identical to the Portal Incentive Tab.
+     (4) Portal UI, Google Sheets & appscript-v40.js remain 100% untouched.
+   - CSV Exports use Actual Base Target ÷ 26 (working days); Google Sheets use Actual Base Target.
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
      Mark Read, Clear All, or single dismiss MUST update IN-PLACE via
@@ -1632,7 +1643,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       monthlyPerfAgentId = 'ALL';
       driveProdTeamScope = defaultTeamScope;
       driveProdAgentId = 'ALL';
-      missingReportsTeamScope = defaultTeamScope;
+      missingReportsTeamScope = 'ALL';
       missingReportsAgentFilter = 'ALL';
       sprintTabTeamScope = defaultTeamScope;
       logsFilterScope = 'ALL';
@@ -1761,7 +1772,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
     let driveProdTeamScope = 'ALL';
     let driveProdAgentId = 'ALL';
 
-    let missingReportsTeamScope = (currentUser && currentUser.role === 'admin' && getChannelForTeam(currentUser.team) === activeChannel) ? normalizeTeamNameAlias(currentUser.team) : 'ALL';
+    let missingReportsTeamScope = 'ALL';
     let missingReportsAgentFilter = 'ALL';
     let missingReportsDateFilter = 'ALL';
     let missingReportsSubView = 'MISSING'; // 'MISSING' | 'LEAVE_LOG'
@@ -3907,7 +3918,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           monthlyPerfTeamScope = validScope;
           driveProdTeamScope = validScope;
           sprintTabTeamScope = validScope;
-          missingReportsTeamScope = validScope;
+          missingReportsTeamScope = 'ALL';
           if (typeof window.incentiveTabTeamScope !== 'undefined') {
             window.incentiveTabTeamScope = validScope;
           }
@@ -3963,7 +3974,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       monthlyPerfTeamScope = user.role === 'admin' ? loginTeamScope : 'ALL';
       driveProdTeamScope = loginTeamScope;
       sprintTabTeamScope = loginTeamScope;
-      missingReportsTeamScope = user.role === 'admin' ? loginTeamScope : 'ALL';
+      missingReportsTeamScope = 'ALL';
       monthlyPerfAgentId = 'ALL';
       logsFilterScope = 'ALL';
       reportsDateFilter = getTodayFormatted();
@@ -4102,12 +4113,7 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
           if (getActiveChannelMeta().teams.includes(myT)) driveProdTeamScope = myT;
         }
       } else if (tab === 'missing_reports') {
-        if (activeChannel !== 'ALL_CHANNELS' && currentUser && currentUser.role === 'admin') {
-          const myT = normalizeTeamNameAlias(currentUser.team);
-          if (getActiveChannelMeta().teams.includes(myT)) missingReportsTeamScope = myT;
-        } else if (activeChannel === 'ALL_CHANNELS') {
-          missingReportsTeamScope = 'ALL';
-        }
+        missingReportsTeamScope = 'ALL';
       }
       renderAppLayout();
     }
@@ -6566,8 +6572,8 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
       const baseTargetSum = scopeAgents.reduce((s, a) => s + (Number(a.baseTarget) || 0), 0) +
                             scopeTLs.reduce((s, t) => s + resolveTlBaseTargetSafeV145(t, defaultTlBase), 0);
       const workingTarget = calcWorkingTargetFromBase(baseTargetSum, activeChannel);
-      const calDaysInMonth = (typeof window.getCalendarDaysInMonthKeyV62 === 'function') ? window.getCalendarDaysInMonthKeyV62(selectedMonthKey) : 30;
-      const dailyTarget = Math.round(workingTarget / calDaysInMonth);
+      const csvWorkDaysV151 = (typeof window.getWorkingDaysDivisorForMonthV59 === 'function') ? (Number(window.getWorkingDaysDivisorForMonthV59(activeChannel, selectedMonthKey)) || 26) : 26;
+      const dailyTarget = Math.round(workingTarget / csvWorkDaysV151);
 
       const headers = [
         'Date',
@@ -15050,8 +15056,8 @@ function renderRankingAndComparison() {
         if (!cur) continue;
         if (i + 1 < rawLines.length) {
           const nxt = rawLines[i + 1].trim();
-          const curHasProduct = /(?:ghee|honey|salt|garlic|ajwa|dates|A000|A002)/i.test(cur);
-          const nxtHasNewProduct = /(?:ghee|honey|salt|garlic|ajwa|dates|product\s*name)/i.test(nxt);
+          const curHasProduct = /(?:ghee|honey|salt|garlic|ajwa|dates|olive|glarvest|lychee|litchi|coconut|shosti|sukkari|mufattal|malaki|sachet|A000|A002)/i.test(cur);
+          const nxtHasNewProduct = /(?:ghee|honey|salt|garlic|ajwa|dates|olive|glarvest|lychee|litchi|coconut|sukkari|mufattal|malaki|product\s*name)/i.test(nxt);
           const curMissingEndQty = !/(?:0\.00|ghorerbazar).*?(?:\d{1,4}|[Il|]{1,2})\s*$/i.test(cur);
           if (curHasProduct && !nxtHasNewProduct && curMissingEndQty) {
             lines.push(cur + ' ' + nxt);
@@ -22149,7 +22155,7 @@ function renderChatHubView() {
         const rows = dateSales.map((s, idx) => {
           const agObj = allUsersOmni.find(usr => String(usr.id) === String(s.userId)) || u;
           const workTgt = calcWorkingTargetFromBase(Number(agObj.baseTarget) || 0, agObj.team);
-          const dTgt = Math.round(workTgt / ((typeof window.getCalendarDaysInMonthKeyV62 === 'function') ? window.getCalendarDaysInMonthKeyV62(selectedMonthKey) : 30));
+          const dTgt = Math.round(workTgt / ((typeof window.getWorkingDaysDivisorForMonthV59 === 'function') ? (Number(window.getWorkingDaysDivisorForMonthV59(agObj.team, selectedMonthKey)) || 26) : 26));
           const l = Number(s.leads) || 0, o = Number(s.orders) || 0, amt = Number(s.amount) || 0;
           sumL += l; sumO += o; sumAmt += amt; sumTgt += dTgt;
           const conv = l > 0 ? ((o / l) * 100).toFixed(2) + '%' : '0.00%';
@@ -24458,7 +24464,7 @@ function renderChatHubView() {
         monthlyPerfTeamScope = user.role === 'admin' ? loginTeamScope : 'ALL';
         driveProdTeamScope = loginTeamScope;
         sprintTabTeamScope = loginTeamScope;
-        missingReportsTeamScope = user.role === 'admin' ? loginTeamScope : 'ALL';
+        missingReportsTeamScope = 'ALL';
         monthlyPerfAgentId = 'ALL';
         logsFilterScope = 'ALL';
         reportsDateFilter = getTodayFormatted();
@@ -34440,13 +34446,10 @@ function renderChatHubView() {
 
       window._rawGetUsersForMonthV62 = getUsersForMonth;
 
-      // Ensure CSV export mode always divides by exact calendar days (28/29/30/31)
+      // V151: CSV export mode strictly divides Actual Base Target by working days divisor (26), NOT 30/31 calendar days!
       if (typeof window.getWorkingDaysDivisorForMonthV59 === 'function') {
         const _origGetWorkDivV62 = window.getWorkingDaysDivisorForMonthV59;
         window.getWorkingDaysDivisorForMonthV59 = function(chKey, mKey) {
-          if (window._isExportingSheetWithActualTarget) {
-            return window.getCalendarDaysInMonthKeyV62(mKey || selectedMonthKey);
-          }
           return _origGetWorkDivV62(chKey, mKey);
         };
       }
@@ -37285,6 +37288,1745 @@ window.addEventListener('load', init);
       };
     } catch (errV148) {
       console.error('Non-fatal patch v148 warning:', errV148);
+    }
+
+    // =========================================================================
+    // PATCH V150 — DECEMBER 2026+ SPRINT DRIVE PRODUCTS (L/KG), TL PRODUCT BONUS,
+    //              NEW SPRINT REWARDS + AFTER-110% BONUS (+৳1,000/LAC),
+    //              24-SKU AI SMART ERP IMPORTER & CLEAN SPRINT UI SWITCHER
+    // (100% ISOLATED TO >=12/2026 — NOVEMBER 2026 & APPSCRIPT V40 100% UNTOUCHED)
+    // =========================================================================
+    try {
+      window.isDec2026OrLaterV150 = function(mKey) {
+        return parseMonthKeyNumV96(mKey || selectedMonthKey) >= 202612;
+      };
+
+      window.getProductUnitLabelV150 = function(prodObj) {
+        if (!prodObj) return 'kg';
+        const u = String(prodObj.unit || '').trim();
+        if (u) return u;
+        const nm = String(prodObj.name || '').toLowerCase();
+        if (nm.includes('olive oil') || nm.includes('coconut oil')) return 'L';
+        return 'kg';
+      };
+
+      window.getSprintSlotMetaV150 = function(slotKey, mKey) {
+        const endDay = getMonthLastDayNumV131(mKey || selectedMonthKey);
+        if (slotKey === 'S1') return { key: 'S1', short: 'S1', range: '01–10', label: 'Sprint 1 (1–10)', pillCls: 'bg-blue-600 text-white' };
+        if (slotKey === 'S2') return { key: 'S2', short: 'S2', range: '11–20', label: 'Sprint 2 (11–20)', pillCls: 'bg-purple-600 text-white' };
+        if (slotKey === 'S3') return { key: 'S3', short: 'S3', range: `21–${endDay}`, label: `Sprint 3 (21–${endDay})`, pillCls: 'bg-orange-600 text-white' };
+        return { key: 'FULL', short: 'ALL', range: `1–${endDay}`, label: 'Full Month', pillCls: 'bg-slate-700 text-white' };
+      };
+
+      window.getActiveCalendarSprintSlotV150 = function(mKey) {
+        const mk = mKey || selectedMonthKey;
+        const liveMk = getEffectivePortalActiveMonthKeyStrV95();
+        const cmp = compareMonthKeysV96(mk, liveMk);
+        if (cmp > 0) return 'S1';
+        if (cmp < 0) return 'S3';
+        const now = new Date();
+        let d = now.getDate();
+        if (d === 1 && now.getHours() < 10) return 'S3';
+        const spRng = (typeof window.getSprintDateRangesForMonthV59 === 'function')
+          ? window.getSprintDateRangesForMonthV59(activeChannel, mk)
+          : { s1End: 10, s2End: 20 };
+        if (d <= (spRng.s1End || 10)) return 'S1';
+        if (d <= (spRng.s2End || 20)) return 'S2';
+        return 'S3';
+      };
+
+      // Official December 2026 Sprint-Wise 6 Drive Products (mapped to the 6 core sheet slots for appscript-v40.js!)
+      window.DEC2026_DEFAULT_PRODUCTS_V150 = {
+        bsHoney: {
+          name: 'Black Seed Honey',
+          sprintSlot: 'S1',
+          targetKg: 26.65,
+          unit: 'kg',
+          style: 'prod-blue',
+          badge: 'bg-blue-600 text-white',
+          bar: 'bg-blue-600',
+          icon: 'fa-bottle-droplet',
+          entryPct: 90,
+          bonus90: 400,
+          bonus100: 800,
+          tlBonus90: 1000,
+          tlBonus100: 1200,
+          item100: '',
+          extraUnitKg: 1,
+          extraRateTk: 0,
+          extraUnitLabel: 'kg',
+          enabled: true,
+          aiKeywords: 'black seed honey, black seed flower honey, bs.h, kalojira, a000007, a000006, a000215, 360 gm, 192 gm'
+        },
+        pinkSalt: {
+          name: 'Glarvest Organic Extra Virgin Olive Oil',
+          sprintSlot: 'S1',
+          targetKg: 3.79,
+          unit: 'L',
+          style: 'prod-emerald',
+          badge: 'bg-emerald-600 text-white',
+          bar: 'bg-emerald-600',
+          icon: 'fa-droplet',
+          entryPct: 90,
+          bonus90: 300,
+          bonus100: 600,
+          tlBonus90: 750,
+          tlBonus100: 900,
+          item100: '',
+          extraUnitKg: 1,
+          extraRateTk: 0,
+          extraUnitLabel: 'L',
+          enabled: true,
+          aiKeywords: 'glarvest, olive oil, extra virgin olive, a000337, a000338, a000339'
+        },
+        blackGarlic: {
+          name: 'Lychee Flower Honey',
+          sprintSlot: 'S2',
+          targetKg: 18.65,
+          unit: 'kg',
+          style: 'prod-amber',
+          badge: 'bg-amber-500 text-white',
+          bar: 'bg-amber-500',
+          icon: 'fa-jar',
+          entryPct: 90,
+          bonus90: 400,
+          bonus100: 800,
+          tlBonus90: 1000,
+          tlBonus100: 1200,
+          item100: '',
+          extraUnitKg: 1,
+          extraRateTk: 0,
+          extraUnitLabel: 'kg',
+          enabled: true,
+          aiKeywords: 'lychee flower honey, lychee honey, litchi, lichu, a000083, a000216, a000121, a000654, a000653, a000673'
+        },
+        gawaGhee: {
+          name: 'Virgin Coconut Oil (Shosti)',
+          sprintSlot: 'S2',
+          targetKg: 12.44,
+          unit: 'L',
+          style: 'prod-purple',
+          badge: 'bg-purple-600 text-white',
+          bar: 'bg-purple-600',
+          icon: 'fa-bottle-droplet',
+          entryPct: 90,
+          bonus90: 500,
+          bonus100: 1000,
+          tlBonus90: 1250,
+          tlBonus100: 1500,
+          item100: '',
+          extraUnitKg: 1,
+          extraRateTk: 0,
+          extraUnitLabel: 'L',
+          enabled: true,
+          aiKeywords: 'virgin coconut oil, coconut oil, shosti coconut, a000902, a000903'
+        },
+        sunHoney: {
+          name: 'Sundarban Honey',
+          sprintSlot: 'S3',
+          targetKg: 31.61,
+          unit: 'kg',
+          style: 'prod-orange',
+          badge: 'bg-orange-500 text-white',
+          bar: 'bg-orange-500',
+          icon: 'fa-droplet',
+          entryPct: 90,
+          bonus90: 700,
+          bonus100: 1400,
+          tlBonus90: 1750,
+          tlBonus100: 2100,
+          item100: '',
+          extraUnitKg: 1,
+          extraRateTk: 0,
+          extraUnitLabel: 'kg',
+          enabled: true,
+          aiKeywords: 'sundarban honey, sundarban, sundorban, sun.h, a000009, a000214, a000008, a000656, a000655'
+        },
+        ajwa: {
+          name: 'Sukkari Mufattal Malaki',
+          sprintSlot: 'S3',
+          targetKg: 5.70,
+          unit: 'kg',
+          style: 'prod-rose',
+          badge: 'bg-rose-500 text-white',
+          bar: 'bg-rose-500',
+          icon: 'fa-seedling',
+          entryPct: 90,
+          bonus90: 600,
+          bonus100: 1200,
+          tlBonus90: 1500,
+          tlBonus100: 1800,
+          item100: '',
+          extraUnitKg: 1,
+          extraRateTk: 0,
+          extraUnitLabel: 'kg',
+          enabled: true,
+          aiKeywords: 'sukkari, mufattal, malaki, sukkari750, a000185, a000082'
+        }
+      };
+
+      // Official December 2026 Sprint & Sales Incentive Table (Equal across WhatsApp & Facebook, Any 2 = 0, After 110% = +1000 / 1 Lac)
+      const _DEC2026_GRADES_V150 = {
+        'A+': { s1: 3500, s2: 2800, s3: 2800, totalReward: 9100, total100: 8000, all3: 10000, any2Extra: 0, over110Rate: 1000 },
+        'A':  { s1: 3500, s2: 2625, s3: 2625, totalReward: 8750, total100: 7500, all3: 9500,  any2Extra: 0, over110Rate: 1000 },
+        'A-': { s1: 3000, s2: 2400, s3: 2400, totalReward: 7800, total100: 7000, all3: 9000,  any2Extra: 0, over110Rate: 1000 },
+        'B':  { s1: 3000, s2: 2250, s3: 2250, totalReward: 7500, total100: 6500, all3: 8500,  any2Extra: 0, over110Rate: 1000 },
+        'C':  { s1: 2500, s2: 2150, s3: 2150, totalReward: 6800, total100: 6000, all3: 8000,  any2Extra: 0, over110Rate: 1000 },
+        'TL': { s1: 4000, s2: 3500, s3: 4500, totalReward: 12000, total100: 12000, all3: 14000, any2Extra: 0, over110Rate: 0 }
+      };
+      window.DEC2026_SPRINT_REWARD_PROGRAM_V150 = {
+        WHATSAPP: _DEC2026_GRADES_V150,
+        FACEBOOK: _DEC2026_GRADES_V150
+      };
+
+      window._dashProdSprintFilterV150 = 'AUTO'; // 'AUTO' | 'S1' | 'S2' | 'S3' | 'ALL'
+      window._dpTabSprintFilterV150 = 'AUTO';    // 'AUTO' | 'S1' | 'S2' | 'S3' | 'ALL'
+
+      window.setDashProdSprintFilterV150 = function(val) {
+        window._dashProdSprintFilterV150 = val || 'AUTO';
+        renderAppLayout();
+      };
+
+      window.setDriveProdSprintFilterV150 = function(val) {
+        window._dpTabSprintFilterV150 = val || 'AUTO';
+        renderAppLayout();
+      };
+
+      // -----------------------------------------------------------------------
+      // 1. MONTH-AWARE PRODUCT CONFIG LOADER (11/2026 UNTOUCHED, >=12/2026 SPRINT PRODUCTS)
+      // -----------------------------------------------------------------------
+      const _origGetAllConfiguredProductsV150 = getAllConfiguredProductsForMonth;
+      getAllConfiguredProductsForMonth = function(mKey) {
+        const mk = mKey || selectedMonthKey;
+        if (!window.isDec2026OrLaterV150(mk)) {
+          return _origGetAllConfiguredProductsV150(mk);
+        }
+        const configs = getStored('monthly_configs', {});
+        const effKey = getEffectiveMonthConfigKey(mk);
+        const chProds = (configs[effKey] && configs[effKey].products && Object.keys(configs[effKey].products).length > 0)
+          ? configs[effKey].products
+          : null;
+        const fbProds = (configs[mk] && configs[mk].products && Object.keys(configs[mk].products).length > 0)
+          ? configs[mk].products
+          : null;
+        const rawOverrides = chProds || fbProds || {};
+        const legacyNovNames = new Set(['Ajwa Dates', 'Pink Salt', 'Black Garlic', 'Gawa Ghee']);
+
+        const result = {};
+        Object.keys(window.DEC2026_DEFAULT_PRODUCTS_V150).forEach(k => {
+          const defP = window.DEC2026_DEFAULT_PRODUCTS_V150[k];
+          const rawOv = rawOverrides[k] || {};
+          // Ignore accidental pre-V150 legacy Nov copy if not explicitly saved with _v150Saved
+          const isStaleLegacyNov = !rawOv._v150Saved && rawOv.name && legacyNovNames.has(String(rawOv.name).trim());
+          const ov = isStaleLegacyNov ? {} : rawOv;
+          const merged = {
+            ...defP,
+            ...ov,
+            unit: (ov.unit && String(ov.unit).trim()) ? String(ov.unit).trim() : defP.unit,
+            sprintSlot: (ov.sprintSlot && String(ov.sprintSlot).trim()) ? String(ov.sprintSlot).trim() : defP.sprintSlot,
+            entryPct: getProductEntryPctV102(ov.entryPct !== undefined ? ov : defP),
+            tlBonus90: (ov.tlBonus90 !== undefined && ov.tlBonus90 !== null) ? Number(ov.tlBonus90) : Number(defP.tlBonus90 || 0),
+            tlBonus100: (ov.tlBonus100 !== undefined && ov.tlBonus100 !== null) ? Number(ov.tlBonus100) : Number(defP.tlBonus100 || 0),
+            extraRateTk: (ov.extraRateTk !== undefined && ov.extraRateTk !== null) ? Number(ov.extraRateTk) : 0,
+            extraUnitKg: Number(ov.extraUnitKg) || 1,
+            extraUnitLabel: (ov.unit === 'L' || defP.unit === 'L') ? 'L' : (Number(ov.extraUnitKg) === 0.5 ? '500gm' : 'kg'),
+            item100: ov.item100 !== undefined ? String(ov.item100 || '').trim() : '',
+            enabled: ov.enabled !== false
+          };
+          result[k] = merged;
+        });
+
+        // Include any custom 7th/8th+ products explicitly added for >=12/2026
+        Object.keys(rawOverrides).forEach((k, idx) => {
+          if (!result[k]) {
+            const st = EXTRA_PRODUCT_STYLES[idx % EXTRA_PRODUCT_STYLES.length];
+            const ov = rawOverrides[k] || {};
+            const unitStr = (ov.unit && String(ov.unit).trim()) ? String(ov.unit).trim() : 'kg';
+            const unitKg = Number(ov.extraUnitKg) || 1;
+            result[k] = {
+              name: ov.name || 'Custom Product',
+              sprintSlot: ov.sprintSlot || 'FULL',
+              targetKg: Number(ov.targetKg) || 10,
+              unit: unitStr,
+              style: ov.style || st.style,
+              badge: ov.badge || st.badge,
+              bar: ov.bar || st.bar,
+              icon: ov.icon || st.icon,
+              entryPct: getProductEntryPctV102(ov),
+              bonus90: Number(ov.bonus90) || 0,
+              bonus100: Number(ov.bonus100) || 0,
+              tlBonus90: Number(ov.tlBonus90) || 0,
+              tlBonus100: Number(ov.tlBonus100) || 0,
+              item100: String(ov.item100 || '').trim(),
+              extraUnitKg: unitKg,
+              extraRateTk: (ov.extraRateTk !== undefined && ov.extraRateTk !== null) ? Number(ov.extraRateTk) : 0,
+              extraUnitLabel: unitStr === 'L' ? 'L' : (unitKg === 0.5 ? '500gm' : 'kg'),
+              enabled: ov.enabled !== false,
+              isCustom: true,
+              aiKeywords: ov.aiKeywords || ''
+            };
+          }
+        });
+        return result;
+      };
+
+      // Helper: Does this month use Sprint-Wise Drive Products (S1/S2/S3)?
+      window.hasSprintWiseProductsInMonthV150 = function(mKey) {
+        const prods = getActiveProductsForMonth(mKey || selectedMonthKey);
+        return Object.values(prods).some(p => p && (p.sprintSlot === 'S1' || p.sprintSlot === 'S2' || p.sprintSlot === 'S3'));
+      };
+
+      window.getFilteredProductKeysBySprintV150 = function(activeProds, filterVal, mKey) {
+        const allKeys = Object.keys(activeProds || {});
+        if (!window.hasSprintWiseProductsInMonthV150(mKey || selectedMonthKey)) return allKeys;
+        const effFilter = (!filterVal || filterVal === 'AUTO')
+          ? window.getActiveCalendarSprintSlotV150(mKey || selectedMonthKey)
+          : filterVal;
+        if (effFilter === 'ALL') return allKeys;
+        const matched = allKeys.filter(k => {
+          const sl = (activeProds[k] && activeProds[k].sprintSlot) || 'FULL';
+          return sl === effFilter || sl === 'FULL';
+        });
+        return matched.length > 0 ? matched : allKeys;
+      };
+
+      // Upgrade computeSingleProductIncentiveV57 to show exact L/kg unit & [S1]/[S2]/[S3] badge!
+      const _origComputeSingleProdV150 = window.computeSingleProductIncentiveV57;
+      window.computeSingleProductIncentiveV57 = function(prodKey, prodObj, soldKgVal, targetKgOverride) {
+        const res = _origComputeSingleProdV150(prodKey, prodObj, soldKgVal, targetKgOverride);
+        const unitLbl = window.getProductUnitLabelV150(prodObj);
+        const slTag = (prodObj && prodObj.sprintSlot && prodObj.sprintSlot !== 'FULL') ? `[${prodObj.sprintSlot}] ` : '';
+        if (res && Array.isArray(res.cashBadges) && res.cashBadges.length > 0) {
+          res.cashBadges = res.cashBadges.map(b => {
+            let out = String(b);
+            if (unitLbl !== 'kg') out = out.replace(/(\d+(?:\.\d+)?)kg\b/g, `$1${unitLbl}`);
+            if (slTag && !out.startsWith('[')) out = slTag + out;
+            return out;
+          });
+        }
+        return res;
+      };
+
+      // -----------------------------------------------------------------------
+      // 2. MONTH-AWARE SPRINT REWARDS & AFTER-110% (+৳1,000 PER FULL 1 LAC) ENGINE
+      // -----------------------------------------------------------------------
+      const _origGetSprintRewProgV150 = window.getSprintRewardProgramForMonthV58;
+      window.getSprintRewardProgramForMonthV58 = function(chKey, mKey) {
+        const mk = mKey || selectedMonthKey;
+        if (!window.isDec2026OrLaterV150(mk)) {
+          return _origGetSprintRewProgV150(chKey, mk);
+        }
+        const ch = chKey === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK';
+        const baseProg = window.DEC2026_SPRINT_REWARD_PROGRAM_V150[ch] || window.DEC2026_SPRINT_REWARD_PROGRAM_V150.FACEBOOK;
+        const configs = getStored('monthly_configs', {});
+        const effKey = ch === 'WHATSAPP' ? `WA_${mk}` : mk;
+        const saved = (configs[effKey] && configs[effKey].sprintRewards) || {};
+        const merged = {};
+        Object.keys(baseProg).forEach(g => {
+          const sv = (saved[g] && saved[g]._v150Saved) ? saved[g] : {};
+          merged[g] = { ...baseProg[g], ...sv };
+        });
+        return merged;
+      };
+
+      const _origComputeAgentSprintV150 = window.computeSingleAgentSprintIncentive;
+      window.computeSingleAgentSprintIncentive = function(agentObj, monthSalesList, mKey) {
+        const mk = mKey || selectedMonthKey;
+        const baseRes = _origComputeAgentSprintV150(agentObj, monthSalesList, mk);
+        if (!agentObj || !isSprintSystemActiveForMonth(mk) || !window.isDec2026OrLaterV150(mk)) {
+          return { ...baseRes, baseSprintMoney: baseRes.sprintMoney || 0, over110Money: 0, extraLacs: 0, threshold110: 0 };
+        }
+        if (agentObj.role === 'admin' || agentObj.role === 'supervisor') {
+          return { ...baseRes, baseSprintMoney: baseRes.sprintMoney || 0, over110Money: 0, extraLacs: 0, threshold110: 0 };
+        }
+
+        const chKey = getChannelForTeam(agentObj.team) === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK';
+        const gradeKey = agentObj.grade || 'A';
+        const progMap = window.getSprintRewardProgramForMonthV58(chKey, mk);
+        const rewardSpec = progMap[gradeKey] || progMap['A'] || window.DEC2026_SPRINT_REWARD_PROGRAM_V150.FACEBOOK['A'];
+        const over110Rate = (rewardSpec && rewardSpec.over110Rate !== undefined && rewardSpec.over110Rate !== null)
+          ? Number(rewardSpec.over110Rate)
+          : 1000;
+
+        const baseTgt = Number(agentObj.baseTarget) || 0;
+        const workTgt = calcWorkingTargetFromBase(baseTgt, chKey, mk);
+        if (workTgt <= 0 || over110Rate <= 0) {
+          return { ...baseRes, baseSprintMoney: baseRes.sprintMoney || 0, over110Money: 0, extraLacs: 0, threshold110: 0 };
+        }
+
+        const agSales = deduplicateSalesRecordsList(monthSalesList).filter(s =>
+          String(s.userId).trim() === String(agentObj.id).trim() &&
+          String(s.date || '').endsWith(mk) &&
+          !String(s.date || '').startsWith('MONTHLY_PROD_')
+        );
+        const totalMonthlySales = agSales.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+        const threshold110 = Math.round(workTgt * 1.10);
+        const excessAfter110 = Math.max(0, totalMonthlySales - threshold110);
+        const extraLacs = Math.floor(excessAfter110 / 100000);
+        const over110Money = extraLacs * over110Rate;
+
+        const baseMoney = Number(baseRes.sprintMoney) || 0;
+        const badges = Array.isArray(baseRes.sprintBadges) ? [...baseRes.sprintBadges] : [];
+        if (over110Money > 0) {
+          badges.push(`🚀 After 110% (+${extraLacs} Lac): +৳${over110Money.toLocaleString()}`);
+        }
+        return {
+          sprintMoney: baseMoney + over110Money,
+          baseSprintMoney: baseMoney,
+          over110Money,
+          extraLacs,
+          threshold110,
+          sprintBadges: badges
+        };
+      };
+
+      // -----------------------------------------------------------------------
+      // 3. TL TEAM DRIVE PRODUCT BONUS ENGINE (TL OWN TARGET = 0; TEAM SUM 90% / 100%)
+      // -----------------------------------------------------------------------
+      window.computeTeamTlDriveProductBonusV150 = function(teamName, mKey, preloadedMonthSales, preloadedAllUsers) {
+        const mk = mKey || selectedMonthKey;
+        const cleanT = normalizeTeamNameAlias(teamName);
+        const activeProds = getActiveProductsForMonth(mk);
+        const prodKeys = Object.keys(activeProds);
+        const allUsers = preloadedAllUsers || getUsersForMonth(mk, true);
+        const monthSales = preloadedMonthSales || deduplicateSalesRecordsList(getStored('sales_records', [])).filter(s => String(s.date || '').endsWith(mk));
+
+        // Team Target = Per-Agent Target × Team's active non-floating Agents (EXCLUDING TL — TL own target is 0!)
+        const teamAgents = allUsers.filter(u =>
+          u && u.role === 'agent' && !isPendingOrFloatingAgent(u) && normalizeTeamNameAlias(u.team) === cleanT
+        );
+        const teamAllMembersForSales = allUsers.filter(u =>
+          u && u.role !== 'supervisor' && !isPendingOrFloatingAgent(u) && normalizeTeamNameAlias(u.team) === cleanT
+        );
+        const agentCount = teamAgents.length;
+
+        let tlProdMoney = 0;
+        let maxPossibleTlProd = 0;
+        const tlProdBadges = [];
+        const perProductMap = {};
+
+        prodKeys.forEach(k => {
+          const p = activeProds[k];
+          const unitLbl = window.getProductUnitLabelV150(p);
+          const tl90 = Number(p.tlBonus90) || 0;
+          const tl100 = Number(p.tlBonus100) || 0;
+          maxPossibleTlProd += tl100;
+
+          const teamTarget = Number(((Number(p.targetKg) || 0) * agentCount).toFixed(2));
+          let teamSold = 0;
+          teamAllMembersForSales.forEach(m => {
+            const st = computeAgentDriveProductStats(m, monthSales, mk);
+            teamSold += Number(st.prodKg[k]) || 0;
+          });
+          teamSold = Number(teamSold.toFixed(2));
+          const pctExact = teamTarget > 0 ? (teamSold / teamTarget) * 100 : 0;
+          const pctRound = teamTarget > 0 ? Math.round(pctExact) : 0;
+          const entryPct = getProductEntryPctV102(p);
+
+          let earned = 0;
+          let status = 'PENDING';
+          if (teamTarget > 0 && teamSold + 0.0001 >= teamTarget && tl100 > 0) {
+            earned = tl100;
+            status = 'HIT_100';
+          } else if (teamTarget > 0 && pctExact + 0.0001 >= entryPct && tl90 > 0) {
+            earned = tl90;
+            status = 'HIT_90';
+          }
+          tlProdMoney += earned;
+          const slTag = (p.sprintSlot && p.sprintSlot !== 'FULL') ? `[${p.sprintSlot}] ` : '';
+          if (earned > 0) {
+            tlProdBadges.push(`${slTag}${p.name} (${status === 'HIT_100' ? '100%' : `${entryPct}%`} — ${teamSold.toFixed(2)}${unitLbl}: ৳${earned.toLocaleString()})`);
+          }
+          perProductMap[k] = {
+            key: k,
+            name: p.name,
+            sprintSlot: p.sprintSlot || 'FULL',
+            unit: unitLbl,
+            teamSold,
+            teamTarget,
+            pctRound,
+            pctExact,
+            tl90,
+            tl100,
+            earned,
+            status
+          };
+        });
+
+        return {
+          team: cleanT,
+          agentCount,
+          tlProdMoney,
+          maxPossibleTlProd,
+          tlProdBadges,
+          perProductMap
+        };
+      };
+
+      // Wire TL Drive Product Bonus directly into computeFloorIncentiveBreakdown (Single Source of Truth!)
+      const _origComputeFloorIncentiveV150 = window.computeFloorIncentiveBreakdown;
+      window.computeFloorIncentiveBreakdown = function(mKey, teamScopeFilter = 'ALL', memberFilter = 'ALL') {
+        const res = _origComputeFloorIncentiveV150(mKey, teamScopeFilter, memberFilter);
+        const mk = mKey || selectedMonthKey;
+        const allUsers = getUsersForMonth(mk, true);
+        const monthSales = deduplicateSalesRecordsList(getStored('sales_records', [])).filter(s => String(s.date || '').endsWith(mk));
+        const teamProdCache = new Map();
+
+        res.tlRows.forEach(tl => {
+          const cleanT = normalizeTeamNameAlias(tl.team);
+          if (!teamProdCache.has(cleanT)) {
+            teamProdCache.set(cleanT, window.computeTeamTlDriveProductBonusV150(cleanT, mk, monthSales, allUsers));
+          }
+          const tp = teamProdCache.get(cleanT);
+          tl.tlSalesMoney = Number(tl.tlRewardMoney) || 0;
+          tl.tlProdMoney = Number(tp.tlProdMoney) || 0;
+          tl.tlProdBadges = tp.tlProdBadges || [];
+          tl.tlMaxProdMoney = Number(tp.maxPossibleTlProd) || 0;
+          tl.tlTotalMoney = tl.tlSalesMoney + tl.tlProdMoney;
+          tl.tlRewardMoney = tl.tlTotalMoney;
+        });
+
+        res.totalTlSalesMoney = res.tlRows.reduce((s, r) => s + (Number(r.tlSalesMoney) || 0), 0);
+        res.totalTlProdMoney = res.tlRows.reduce((s, r) => s + (Number(r.tlProdMoney) || 0), 0);
+        res.totalTlMoney = res.totalTlSalesMoney + res.totalTlProdMoney;
+        res.grandTotalCash = res.totalTlMoney + (Number(res.totalAgentCash) || 0);
+        return res;
+      };
+
+      // -----------------------------------------------------------------------
+      // 4. INCENTIVE TAB & CSV UPGRADE (SHOWS TL DRIVE PRODUCT BONUS + AFTER-110% CLEARLY)
+      // -----------------------------------------------------------------------
+      const _origExportIncentiveCsvV150 = window.exportIncentiveTabCsv;
+      window.exportIncentiveTabCsv = function() {
+        const mk = selectedMonthKey;
+        const data = window.computeFloorIncentiveBreakdown(mk, window.incentiveTabTeamScope, window.incentiveTabMemberFilter);
+        const hasTlProd = window.isDec2026OrLaterV150(mk) || data.totalTlProdMoney > 0;
+        const allUsersInChV151 = getUsersForMonth(mk, activeChannel === 'ALL_CHANNELS');
+
+        function getTeamActualBaseTargetV151(teamName) {
+          const cleanT = normalizeTeamNameAlias(teamName);
+          const ch = getChannelForTeam(cleanT);
+          const defTlBase = ch === 'WHATSAPP' ? WA_TL_DEFAULT_BASE_TARGET : TL_DEFAULT_BASE_TARGET;
+          const tAgents = allUsersInChV151.filter(u => u && u.role === 'agent' && !isPendingOrFloatingAgent(u) && normalizeTeamNameAlias(u.team) === cleanT);
+          const tTLs = allUsersInChV151.filter(u => u && u.role === 'admin' && normalizeTeamNameAlias(u.team) === cleanT);
+          const agSum = tAgents.reduce((s, a) => s + (Number(a.baseTarget) || 0), 0);
+          const tlSum = tTLs.reduce((s, t) => s + resolveTlBaseTargetSafeV145(t, defTlBase), 0);
+          return Math.round(agSum + tlSum);
+        }
+
+        const headers = hasTlProd
+          ? [
+              'Role', 'Emp ID', 'Name', 'Team', 'Grade',
+              'Monthly Target (BDT)', 'Achieved Sales (BDT)', 'Target Achieved (%)',
+              'TL Sales Milestone (80%/90%/100%)', 'TL Drive Product Bonus (BDT)',
+              'Agent Sprint & 110%+ Bonus (BDT)', 'Agent Drive Product Bonus (BDT)',
+              'Total Cash Incentive (BDT)', 'Incentive Breakdown (For What)'
+            ]
+          : [
+              'Role', 'Emp ID', 'Name', 'Team', 'Grade',
+              'Monthly Target (BDT)', 'Achieved Sales (BDT)', 'Target Achieved (%)',
+              'TL Milestone Bonus (80%/90%/100%)', 'Sprint Bonus (BDT)', 'Drive Product Cash Bonus (BDT)',
+              'Total Cash Incentive (BDT)', 'Product Gifts Earned', 'Incentive Breakdown (For What)'
+            ];
+        const rows = [];
+
+        data.tlRows.forEach(tl => {
+          const tlBaseTgt = getTeamActualBaseTargetV151(tl.team);
+          const tlBasePct = tlBaseTgt > 0 ? ((Number(tl.teamRev || 0) / tlBaseTgt) * 100).toFixed(1) : '0.0';
+          if (hasTlProd) {
+            const allTlDesc = [tl.tlStatusLabel, ...(tl.tlProdBadges || []).map(b => `Product: ${b}`)].filter(Boolean).join(' | ');
+            rows.push([
+              'Team Leader (TL)',
+              tl.user.id,
+              tl.user.name,
+              tl.team,
+              tl.user.grade || 'TL',
+              tlBaseTgt,
+              tl.teamRev,
+              tlBasePct + '% (Team Total)',
+              tl.tlSalesMoney || 0,
+              tl.tlProdMoney || 0,
+              0,
+              0,
+              tl.tlTotalMoney || tl.tlRewardMoney || 0,
+              allTlDesc
+            ]);
+          } else {
+            rows.push([
+              'Team Leader (TL)',
+              tl.user.id,
+              tl.user.name,
+              tl.team,
+              tl.user.grade || 'TL',
+              tlBaseTgt,
+              tl.teamRev,
+              tlBasePct + '% (Team Total)',
+              tl.tlSalesMoney || tl.tlRewardMoney || 0,
+              0,
+              0,
+              tl.tlRewardMoney || 0,
+              '-',
+              tl.tlStatusLabel
+            ]);
+          }
+        });
+
+        data.agentRows.forEach(r => {
+          const agBaseTgt = Math.round(Number(r.agent && r.agent.baseTarget) || 0);
+          const agBasePct = agBaseTgt > 0 ? ((Number(r.rev || 0) / agBaseTgt) * 100).toFixed(1) : '0.0';
+          if (hasTlProd) {
+            rows.push([
+              'Sales Agent',
+              r.agent.id,
+              r.agent.name,
+              r.team,
+              r.grade,
+              agBaseTgt,
+              r.rev,
+              agBasePct + '%',
+              0,
+              0,
+              r.sprintMoney,
+              r.prodMoney,
+              r.totalCash,
+              r.allBreakdownBadges.length > 0 ? r.allBreakdownBadges.join(' | ') : 'No bonus unlocked yet'
+            ]);
+          } else {
+            rows.push([
+              'Sales Agent',
+              r.agent.id,
+              r.agent.name,
+              r.team,
+              r.grade,
+              agBaseTgt,
+              r.rev,
+              agBasePct + '%',
+              0,
+              r.sprintMoney,
+              r.prodMoney,
+              r.totalCash,
+              r.prodGiftBadges.length > 0 ? r.prodGiftBadges.join(' | ') : '0 Gifts',
+              r.allBreakdownBadges.length > 0 ? r.allBreakdownBadges.join(' | ') : 'No bonus unlocked yet'
+            ]);
+          }
+        });
+
+        if (hasTlProd) {
+          rows.push([
+            'GRAND TOTAL',
+            'ALL',
+            `Total (${data.tlRows.length} TL + ${data.agentRows.length} Agents)`,
+            window.incentiveTabTeamScope,
+            '-', '-', '-', '-',
+            data.totalTlSalesMoney || 0,
+            data.totalTlProdMoney || 0,
+            data.totalAgentSprintMoney || 0,
+            data.totalAgentProdMoney || 0,
+            data.grandTotalCash || 0,
+            `Month: ${mk}`
+          ]);
+        } else {
+          rows.push([
+            'GRAND TOTAL',
+            'ALL',
+            `Total (${data.tlRows.length} TL + ${data.agentRows.length} Agents)`,
+            window.incentiveTabTeamScope,
+            '-', '-', '-', '-',
+            data.totalTlMoney || 0,
+            data.totalAgentSprintMoney || 0,
+            data.totalAgentProdMoney || 0,
+            data.grandTotalCash || 0,
+            `${data.totalAgentGifts} Gift(s)`,
+            `Month: ${mk}`
+          ]);
+        }
+
+        const scopeSlug = window.incentiveTabTeamScope.replace(/\s+/g, '_');
+        downloadPortalCsvFile(`Incentive_Report_${scopeSlug}`, headers, rows);
+      };
+
+      const _origRenderIncentiveTabV150 = window.renderIncentiveTabView;
+      window.renderIncentiveTabView = function() {
+        let htmlOut = _origRenderIncentiveTabV150();
+        const mk = selectedMonthKey;
+        const isDecPlus = window.isDec2026OrLaterV150(mk);
+        const data = window.computeFloorIncentiveBreakdown(mk, window.incentiveTabTeamScope, window.incentiveTabMemberFilter);
+        const hasTlProdMode = isDecPlus || (data.totalTlProdMoney > 0);
+        if (!hasTlProdMode) return htmlOut;
+
+        try {
+          // 1) Update KPI Card 1 (TL Total Bonus: Sales Milestone + Drive Product)
+          htmlOut = htmlOut.replace(
+            'TL Milestone Bonus (80% / 90% / 100%)',
+            'TL Total Bonus (Sales + Drive Product)'
+          );
+          htmlOut = htmlOut.replace(
+            /(<p class="text-2xl font-black">৳[\d,]+<\/p>\s*<p class="text-\[10px\] font-bold text-indigo-100 mt-0\.5">)[^<]+(<\/p>)/,
+            `$1Sales Milestone: ৳${(data.totalTlSalesMoney || 0).toLocaleString()} • Drive Product: ৳${(data.totalTlProdMoney || 0).toLocaleString()}$2`
+          );
+
+          // 2) Update KPI Card 3 (Show TL Drive Product Bonus instead of Nov Pink Salt/Black Garlic gifts!)
+          const activeProds = getActiveProductsForMonth(mk);
+          const anyGiftsInMonth = Object.values(activeProds).some(p => p && String(p.item100 || '').trim().length > 0);
+          if (!anyGiftsInMonth) {
+            htmlOut = htmlOut.replace(
+              `<span class="text-[10px] font-black uppercase text-rose-100">Earned Product Gifts</span>`,
+              `<span class="text-[10px] font-black uppercase text-rose-100">TL Drive Product Bonus</span>`
+            );
+            htmlOut = htmlOut.replace(
+              `<p class="text-2xl font-black">${data.totalAgentGifts} Gift(s)</p>\n                  <p class="text-[10px] font-bold text-rose-100 mt-0.5">Pink Salt: 2L Oil • Black Garlic: 400gm Ghee</p>`,
+              `<p class="text-2xl font-black">৳${(data.totalTlProdMoney || 0).toLocaleString()}</p>\n                  <p class="text-[10px] font-bold text-rose-100 mt-0.5">Team Sum 90% / 100% (Max ৳8,700/TL)</p>`
+            );
+          }
+
+          // 3) Upgrade TL Table with dedicated "Sales Bonus", "Drive Product Bonus" & "Total TL Bonus" columns + Product Badges
+          htmlOut = htmlOut.replace(
+            `<th class="p-3.5">Earned TL Bonus</th>\n                    <th class="p-3.5">Milestone Status</th>`,
+            `<th class="p-3.5 text-center">Sales Bonus</th>\n                    <th class="p-3.5 text-center">Drive Product Bonus</th>\n                    <th class="p-3.5 text-center">Total TL Bonus</th>\n                    <th class="p-3.5">Milestone & Product Breakdown</th>`
+          );
+
+          data.tlRows.forEach(tl => {
+            const oldTlCell = `<td class="p-3.5">\n                        <span class="px-3 py-1 rounded-xl ${tl.tlRewardMoney > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'} font-black text-sm">\n                          ৳${tl.tlRewardMoney.toLocaleString()}\n                        </span>\n                      </td>\n                      <td class="p-3.5 text-[11px] font-bold text-slate-700">${tl.tlStatusLabel}</td>`;
+            const prodBadgesHtml = (tl.tlProdBadges && tl.tlProdBadges.length > 0)
+              ? `<div class="flex flex-wrap gap-1 mt-1.5">${tl.tlProdBadges.map(b => `<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold">📦 ${b}</span>`).join('')}</div>`
+              : `<div class="text-[10px] font-bold text-slate-400 mt-0.5">Drive Product: 0 unlocked yet (Team Sum 90% / 100%)</div>`;
+            const newTlCell = `<td class="p-3.5 text-center font-black ${(tl.tlSalesMoney || 0) > 0 ? 'text-indigo-700' : 'text-slate-400'}">৳${(tl.tlSalesMoney || 0).toLocaleString()}</td>\n                      <td class="p-3.5 text-center font-black ${(tl.tlProdMoney || 0) > 0 ? 'text-emerald-600' : 'text-slate-400'}">৳${(tl.tlProdMoney || 0).toLocaleString()}</td>\n                      <td class="p-3.5 text-center">\n                        <span class="px-3 py-1 rounded-xl ${(tl.tlTotalMoney || 0) > 0 ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-500'} font-black text-sm">৳${(tl.tlTotalMoney || 0).toLocaleString()}</span>\n                      </td>\n                      <td class="p-3.5 text-[11px] font-bold text-slate-700 whitespace-normal min-w-[260px]"><div>${tl.tlStatusLabel}</div>${prodBadgesHtml}</td>`;
+            htmlOut = htmlOut.replace(oldTlCell, newTlCell);
+          });
+
+          // 4) Update Agent Table Sprint Header Label to clarify "+ 110%+"
+          htmlOut = htmlOut.replace(
+            `<th class="p-3.5 text-center">Sprint Bonus</th>`,
+            `<th class="p-3.5 text-center">Sprint & 110%+ Bonus</th>`
+          );
+        } catch (eInc150) {}
+        return htmlOut;
+      };
+
+      // -----------------------------------------------------------------------
+      // 5. DASHBOARD UPGRADE:
+      //    (A) TL INCENTIVE CARD INCLUDES TL DRIVE PRODUCT BONUS
+      //    (B) AGENT INCENTIVE CARD HIDES EMPTY GIFT PILL WHEN MONTH HAS NO GIFTS
+      //    (C) SMART SPRINT-WISE DRIVE PRODUCT GRID (S1 | S2 | S3 | ALL 6, L/KG UNITS)
+      // -----------------------------------------------------------------------
+      const _origRenderCompactTopWidgetsV150 = renderCompactTopWidgets;
+      renderCompactTopWidgets = function(incentiveSummary) {
+        let htmlOut = _origRenderCompactTopWidgetsV150(incentiveSummary);
+        const u = currentUser;
+        if (!u || isSupervisor(u)) return htmlOut;
+        const mk = selectedMonthKey;
+        const isDecPlus = window.isDec2026OrLaterV150(mk);
+        if (!isDecPlus) return htmlOut;
+
+        try {
+          const activeProds = getActiveProductsForMonth(mk);
+          const hasAnyGifts = Object.values(activeProds).some(p => p && String(p.item100 || '').trim().length > 0);
+
+          if (!canViewAll(u)) {
+            // Agent Dashboard: Clarify "Sprint & 110%+ Bonus" & remove 0-Gift pill when no gifts exist in month
+            htmlOut = htmlOut.replace('My Earned Incentive & Product Gifts', 'My Earned Incentive Summary');
+            htmlOut = htmlOut.replace('Sprint Bonus:', 'Sprint & 110%+ Bonus:');
+            if (!hasAnyGifts) {
+              htmlOut = htmlOut.replace(/<span class="px-2\.5 py-1 rounded-lg bg-rose-500 text-white text-xs font-black shadow-2xs">\s*🎁 0 Product Gift\(s\)\s*<\/span>/g, '');
+            }
+          } else {
+            // TL Dashboard: Add TL Drive Product Bonus cleanly into Sub-Card 1 (TL Reward)
+            const tlFloorData = window.computeFloorIncentiveBreakdown(mk, dashboardScope, 'TLS_ONLY');
+            const tlSalesSum = Number(tlFloorData.totalTlSalesMoney) || 0;
+            const tlProdSum = Number(tlFloorData.totalTlProdMoney) || 0;
+            const tlGrandSum = tlSalesSum + tlProdSum;
+            const tlLabelAmt = (dashboardScope === 'ALL' && tlFloorData.tlRows.length > 1)
+              ? tlGrandSum
+              : (tlFloorData.tlRows[0] ? tlFloorData.tlRows[0].tlTotalMoney : tlGrandSum);
+            const tlSalesDisp = (dashboardScope === 'ALL' && tlFloorData.tlRows.length > 1)
+              ? tlSalesSum
+              : (tlFloorData.tlRows[0] ? tlFloorData.tlRows[0].tlSalesMoney : tlSalesSum);
+            const tlProdDisp = (dashboardScope === 'ALL' && tlFloorData.tlRows.length > 1)
+              ? tlProdSum
+              : (tlFloorData.tlRows[0] ? tlFloorData.tlRows[0].tlProdMoney : tlProdSum);
+
+            htmlOut = htmlOut.replace(
+              /(<strong class="text-lg font-black leading-tight [^"]+">)৳[\d,]+(<\/strong>\s*<span class="text-\[10px\] font-bold text-slate-500">)Earned(<\/span>)/,
+              `<strong class="text-lg font-black leading-tight ${tlLabelAmt > 0 ? 'text-emerald-600' : 'text-slate-900'}">৳${tlLabelAmt.toLocaleString()}</strong><span class="text-[10px] font-bold text-slate-500">Total (Sales: ৳${tlSalesDisp.toLocaleString()} + Prod: ৳${tlProdDisp.toLocaleString()})</span>`
+            );
+            if (!hasAnyGifts) {
+              htmlOut = htmlOut.replace(/<span class="px-2 py-0\.5 rounded-md bg-rose-500 text-white text-\[10px\] font-black whitespace-nowrap">\s*🎁 0 Gift\(s\)\s*<\/span>/g, `<span class="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-black whitespace-nowrap">⚡ +110% Live</span>`);
+            }
+          }
+        } catch (eTop150) {}
+        return htmlOut;
+      };
+
+      // Clean Sprint-Wise Product Cards Section Renderer for Dashboard (BOTH TL/Agent AND Supervisor/All-Channels)
+      window.renderDashboardSprintProductSectionV150 = function() {
+        const u = currentUser;
+        if (!u) return '';
+        const mk = selectedMonthKey;
+        const activeProds = getActiveProductsForMonth(mk);
+        const allProdKeys = Object.keys(activeProds);
+        if (allProdKeys.length === 0) return '';
+
+        const isAdminOrSup = canViewAll(u);
+        const monthUsers = getUsersForMonth(mk);
+        const tInfo = getTargetData(u, dashboardScope, mk);
+        const allSales = getStored('sales_records', []);
+        const allMonthSales = deduplicateSalesRecordsList(allSales.filter(s => String(s.date || '').endsWith(mk)));
+
+        const allAgentsInScope = monthUsers.filter(usr => {
+          if (usr.role !== 'agent' || isPendingOrFloatingAgent(usr)) return false;
+          if (isAdminOrSup) return dashboardScope === 'ALL' ? true : normalizeTeamNameAlias(usr.team) === normalizeTeamNameAlias(dashboardScope);
+          return String(usr.id) === String(u.id);
+        });
+        const membersForSold = monthUsers.filter(usr => {
+          if (usr.role === 'supervisor' || isPendingOrFloatingAgent(usr)) return false;
+          if (isAdminOrSup) return dashboardScope === 'ALL' ? true : normalizeTeamNameAlias(usr.team) === normalizeTeamNameAlias(dashboardScope);
+          return String(usr.id) === String(u.id);
+        });
+        const effAgentCount = isAdminOrSup ? (allAgentsInScope.length || tInfo.agentCount || 1) : 1;
+
+        const pTotals = {};
+        allProdKeys.forEach(k => { pTotals[k] = 0; });
+        membersForSold.forEach(m => {
+          const st = computeAgentDriveProductStats(m, allMonthSales, mk);
+          allProdKeys.forEach(k => {
+            pTotals[k] = Number(((pTotals[k] || 0) + (st.prodKg[k] || 0)).toFixed(2));
+          });
+        });
+
+        const liveSlot = window.getActiveCalendarSprintSlotV150(mk);
+        const activeFilter = window._dashProdSprintFilterV150 === 'AUTO' ? liveSlot : window._dashProdSprintFilterV150;
+        const visibleKeys = window.getFilteredProductKeysBySprintV150(activeProds, activeFilter, mk);
+        const endDay = getMonthLastDayNumV131(mk);
+        const gridColsCls = visibleKeys.length <= 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
+        const pillBtn = (val, label) => {
+          const isSel = activeFilter === val;
+          const isLiveDot = (val === liveSlot) ? `<span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-amber-300' : 'bg-emerald-500'} inline-block"></span>` : '';
+          return `<button type="button" onclick="window.setDashProdSprintFilterV150('${val}')" class="px-2.5 py-1 rounded-lg text-[10px] font-black inline-flex items-center gap-1 transition-all cursor-pointer ${isSel ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-white'}">${isLiveDot}${label}</button>`;
+        };
+
+        return `
+          <div class="pt-1">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-xs font-black text-slate-800 uppercase tracking-wide">
+                  <i class="fa-solid fa-gift text-blue-600 mr-1.5"></i>
+                  ${getActiveChannelMeta().name} Drive Products (${isAdminOrSup ? `${dashboardScope === 'ALL' ? `All ${getActiveChannelMeta().name} Teams` : dashboardScope} • ${effAgentCount} Agents` : 'Individual Goal'})
+                </h3>
+                <div class="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                  ${pillBtn('S1', 'S1 (1–10)')}
+                  ${pillBtn('S2', 'S2 (11–20)')}
+                  ${pillBtn('S3', `S3 (21–${endDay})`)}
+                  ${pillBtn('ALL', `All (${allProdKeys.length})`)}
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="setTab('drive_product')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer">
+                  <i class="fa-solid fa-box-open"></i> Drive Product Details
+                </button>
+                ${hasFeatureAccess(u, 'feat_edit_products') ? `<button onclick="openProductConfigModal()" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-600 text-[11px] font-extrabold hover:bg-blue-100 cursor-pointer"><i class="fa-solid fa-pen mr-1"></i>Edit Product Targets</button>` : ''}
+              </div>
+            </div>
+
+            <div class="grid ${gridColsCls} gap-3.5">
+              ${visibleKeys.map(k => {
+                const p = activeProds[k];
+                const unitLbl = window.getProductUnitLabelV150(p);
+                const slMeta = window.getSprintSlotMetaV150(p.sprintSlot, mk);
+                const isLive = p.sprintSlot === liveSlot;
+                const achieved = pTotals[k] || 0;
+                const target = Number(((Number(p.targetKg) || 0) * effAgentCount).toFixed(2));
+                const pctExact = target > 0 ? (achieved / target) * 100 : 0;
+                const pctBar = Math.min(100, Math.round(pctExact));
+                const pctDisp = Math.round(pctExact);
+                const isUnlocked = isDriveProductRewardUnlockedV101(p, achieved, target);
+                const entryPct = getProductEntryPctV102(p);
+                const hit100 = target > 0 && achieved + 0.0001 >= target;
+                const hit90 = target > 0 && pctExact + 0.0001 >= entryPct;
+
+                const agBonusStr = `${p.bonus90 ? `${entryPct}%: ৳${Number(p.bonus90).toLocaleString()} | ` : ''}100%: ৳${Number(p.bonus100 || 0).toLocaleString()}`;
+                const hasTlBonus = (Number(p.tlBonus90) > 0 || Number(p.tlBonus100) > 0);
+                const tlBonusStr = `90%: ৳${Number(p.tlBonus90 || 0).toLocaleString()} | 100%: ৳${Number(p.tlBonus100 || 0).toLocaleString()}`;
+                const remQty = Math.max(0, Number((target - achieved).toFixed(2)));
+
+                return `
+                  <div onclick="window._dpTabSprintFilterV150='${p.sprintSlot || 'ALL'}'; setTab('drive_product')" title="Click to open Drive Product Details" class="${p.style} card-dynamic p-4 cursor-pointer ${isUnlocked ? 'border-emerald-400 ring-2 ring-emerald-400/20' : ''}">
+                    <div class="flex justify-between items-start gap-2 mb-2">
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                          <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${slMeta.pillCls}">${slMeta.short} (${slMeta.range})</span>
+                          ${isLive ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-100 text-emerald-800">● Live</span>` : ''}
+                          ${hit100 ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-600 text-white">✓ 100% Hit</span>` : (hit90 ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500 text-white">✓ ${entryPct}% Hit</span>` : '')}
+                        </div>
+                        <h4 class="font-black text-sm text-slate-900 truncate">${p.name}</h4>
+                        <p class="text-[11px] text-slate-500 font-bold">
+                          ${isAdminOrSup ? `Team Target (${effAgentCount} Ag):` : 'Target:'} <strong class="text-slate-800">${target.toFixed(2)} ${unitLbl}</strong>
+                          ${remQty > 0 ? `<span class="text-slate-400 ml-1">• Left: ${remQty.toFixed(2)} ${unitLbl}</span>` : ''}
+                        </p>
+                      </div>
+                      <div class="w-9 h-9 rounded-xl ${p.badge} flex items-center justify-center shadow-sm text-xs shrink-0">
+                        <i class="fa-solid ${p.icon}"></i>
+                      </div>
+                    </div>
+
+                    <div class="flex justify-between items-baseline mb-1.5">
+                      <span class="text-lg font-black text-slate-900">${achieved.toFixed(2)} <span class="text-[11px] font-bold text-slate-500">${unitLbl} sold</span></span>
+                      <span class="px-2 py-0.5 rounded-md ${p.badge} text-[11px] font-black">${pctDisp}%</span>
+                    </div>
+                    <div class="progress-track h-1.5 bg-white border border-slate-200/60 mb-2.5">
+                      <div class="${p.bar} h-1.5 rounded-full" style="width: ${pctBar}%"></div>
+                    </div>
+
+                    ${isAdminOrSup && hasTlBonus ? `
+                      <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] font-extrabold pt-1.5 border-t border-slate-200/70">
+                        <span class="text-indigo-700"><i class="fa-solid fa-crown text-amber-500 mr-1"></i>TL Team: <strong>${tlBonusStr}</strong></span>
+                        <span class="text-slate-500">Agent: <strong>${agBonusStr}</strong></span>
+                      </div>
+                    ` : `
+                      <p class="text-[10px] font-extrabold text-slate-600 pt-1.5 border-t border-slate-200/70"><i class="fa-solid fa-award text-blue-600 mr-1"></i>${isAdminOrSup ? 'Per-Agent Bonus:' : 'Bonus:'} <strong>${agBonusStr}</strong></p>
+                    `}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      };
+
+      const _origRenderDashboardV150 = renderDashboard;
+      renderDashboard = function() {
+        let htmlOut = _origRenderDashboardV150();
+        const mk = selectedMonthKey;
+        if (!window.hasSprintWiseProductsInMonthV150(mk)) return htmlOut;
+
+        try {
+          const newProdSectionHtml = window.renderDashboardSprintProductSectionV150();
+          if (!newProdSectionHtml) return htmlOut;
+          // Replace SECTION 5 (TL/Agent) or Supervisor Drive Product block cleanly
+          const sec5Idx = htmlOut.indexOf('<!-- SECTION 5: Product Incentive Targets Grid -->');
+          if (sec5Idx !== -1) {
+            const endSec5 = htmlOut.lastIndexOf('</div>\n          </div>');
+            if (endSec5 > sec5Idx) {
+              htmlOut = htmlOut.slice(0, sec5Idx) + '<!-- SECTION 5: Sprint Drive Products V150 -->\n            ' + newProdSectionHtml + '\n          </div>';
+            }
+          } else {
+            // Supervisor / All-Channels dashboard block
+            const supIdx = htmlOut.indexOf('Drive Product Achievement (');
+            if (supIdx !== -1) {
+              const divStart = htmlOut.lastIndexOf('<div class="pt-1">', supIdx);
+              const endSup = htmlOut.lastIndexOf('</div>\n          </div>');
+              if (divStart !== -1 && endSup > divStart) {
+                htmlOut = htmlOut.slice(0, divStart) + newProdSectionHtml + '\n          </div>';
+              }
+            }
+          }
+        } catch (eDash150) {}
+        return htmlOut;
+      };
+
+      // -----------------------------------------------------------------------
+      // 6. DRIVE PRODUCT TAB, UPDATE MODAL & CSV UPGRADE (SPRINT FILTER + L/KG + TL SUMMARY)
+      // -----------------------------------------------------------------------
+      const _origRenderDriveProdModalV150 = renderDriveProductModal;
+      renderDriveProductModal = function() {
+        let htmlOut = _origRenderDriveProdModalV150();
+        const mk = selectedMonthKey;
+        if (!window.isDec2026OrLaterV150(mk)) return htmlOut;
+        const activeProds = getActiveProductsForMonth(mk);
+        Object.keys(activeProds).forEach(k => {
+          const p = activeProds[k];
+          const unitLbl = window.getProductUnitLabelV150(p);
+          const slTag = (p.sprintSlot && p.sprintSlot !== 'FULL') ? `[${p.sprintSlot}] ` : '';
+          htmlOut = htmlOut.replace(
+            `${p.name} (Total KG)`,
+            `${slTag}${p.name} (Total ${unitLbl.toUpperCase()})`
+          );
+          htmlOut = htmlOut.replace(
+            `Target: ${p.targetKg} kg</span>`,
+            `Target: ${p.targetKg} ${unitLbl}</span>`
+          );
+        });
+        htmlOut = htmlOut.replace(
+          'Enter total KG sold across this date range:',
+          'Enter total KG / Liter (L) sold across this date range:'
+        );
+        return htmlOut;
+      };
+
+      const _origRenderDriveProdViewV150 = renderDriveProductView;
+      renderDriveProductView = function() {
+        const mk = selectedMonthKey;
+        if (!window.hasSprintWiseProductsInMonthV150(mk)) {
+          return _origRenderDriveProdViewV150();
+        }
+        const u = currentUser;
+        const isAdmin = hasFeatureAccess(u, 'feat_manage_all_sales');
+        const isAdminOrSup = canViewAll(u);
+        const allAgents = getEditableSalesAgentsForActor(mk);
+        const allSales = deduplicateSalesRecordsList(getStored('sales_records', []));
+        const monthSales = allSales.filter(s => String(s.date || '').endsWith(mk));
+        const activeProds = getActiveProductsForMonth(mk);
+        const allProdKeys = Object.keys(activeProds);
+        const liveSlot = window.getActiveCalendarSprintSlotV150(mk);
+        const activeFilter = window._dpTabSprintFilterV150 === 'AUTO' ? liveSlot : window._dpTabSprintFilterV150;
+        const visibleProdKeys = window.getFilteredProductKeysBySprintV150(activeProds, activeFilter, mk);
+        const monthLabel = (AVAILABLE_MONTHS.find(m => m.key === mk) || { label: mk }).label;
+        const endDay = getMonthLastDayNumV131(mk);
+
+        const teamFilteredAgents = driveProdTeamScope === 'ALL'
+          ? allAgents
+          : allAgents.filter(a => normalizeTeamNameAlias(a.team) === normalizeTeamNameAlias(driveProdTeamScope));
+        const displayedAgents = driveProdAgentId === 'ALL'
+          ? teamFilteredAgents
+          : teamFilteredAgents.filter(a => String(a.id) === String(driveProdAgentId));
+
+        const grandProdTotals = {};
+        allProdKeys.forEach(k => { grandProdTotals[k] = 0; });
+        let sumVisibleBonus = 0;
+
+        const rowsData = displayedAgents.map(ag => {
+          const st = computeAgentDriveProductStats(ag, monthSales, mk);
+          let visibleBonus = 0;
+          let visibleSumQty = 0;
+          visibleProdKeys.forEach(k => {
+            const p = activeProds[k];
+            const val = Number(st.prodKg[k]) || 0;
+            visibleSumQty += val;
+            grandProdTotals[k] = Number(((grandProdTotals[k] || 0) + val).toFixed(2));
+            const pRes = window.computeSingleProductIncentiveV57(k, p, val, Number(p.targetKg) || 0);
+            visibleBonus += Number(pRes.cash) || 0;
+          });
+          sumVisibleBonus += visibleBonus;
+          return { ...st, visibleBonus, visibleSumQty };
+        }).sort((a, b) => b.visibleBonus - a.visibleBonus || b.visibleSumQty - a.visibleSumQty || b.totalKgAll - a.totalKgAll);
+
+        // Compute TL Team Drive Product Bonus summary for TL / Supervisor when viewing a specific team (or all teams in channel)
+        let tlSummaryStripHtml = '';
+        if (isAdminOrSup) {
+          const teamsToEval = (driveProdTeamScope !== 'ALL')
+            ? [normalizeTeamNameAlias(driveProdTeamScope)]
+            : getActiveChannelMeta().teams;
+          const teamCalcs = teamsToEval.map(tn => window.computeTeamTlDriveProductBonusV150(tn, mk, monthSales));
+          const totalTlProdEarnedAll = teamCalcs.reduce((s, c) => s + c.tlProdMoney, 0);
+          const singleTeamCalc = teamCalcs.length === 1 ? teamCalcs[0] : null;
+
+          tlSummaryStripHtml = `
+            <div class="card-dynamic p-4 bg-gradient-to-r from-indigo-50/70 via-white to-emerald-50/60 border border-indigo-200/80 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-black uppercase inline-flex items-center gap-1">
+                    <i class="fa-solid fa-crown text-amber-300"></i> TL Team Drive Product Bonus (${singleTeamCalc ? singleTeamCalc.team : `All ${getActiveChannelMeta().name} Teams`})
+                  </span>
+                  <span class="text-[11px] font-bold text-slate-500">TL Own Target = 0 • Team Target = Per-Agent × Team Agents (90% / 100%)</span>
+                </div>
+                <span class="px-3 py-1 rounded-xl ${totalTlProdEarnedAll > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white'} text-xs font-black shadow-2xs">
+                  TL Earned: ৳${totalTlProdEarnedAll.toLocaleString()} ${singleTeamCalc ? `/ ৳${singleTeamCalc.maxPossibleTlProd.toLocaleString()} max` : ''}
+                </span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 ${visibleProdKeys.length <= 2 ? 'lg:grid-cols-2' : (visibleProdKeys.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-3 xl:grid-cols-6')} gap-2">
+                ${visibleProdKeys.map(k => {
+                  const p = activeProds[k];
+                  const unitLbl = window.getProductUnitLabelV150(p);
+                  const slMeta = window.getSprintSlotMetaV150(p.sprintSlot, mk);
+                  if (singleTeamCalc && singleTeamCalc.perProductMap[k]) {
+                    const pm = singleTeamCalc.perProductMap[k];
+                    const cls = pm.status === 'HIT_100' ? 'border-emerald-400 bg-emerald-50/70' : (pm.status === 'HIT_90' ? 'border-amber-400 bg-amber-50/60' : 'border-slate-200 bg-white');
+                    return `
+                      <div class="p-2.5 rounded-xl border ${cls} flex flex-col justify-between gap-1">
+                        <div class="flex items-center justify-between gap-1">
+                          <span class="text-[10px] font-black text-slate-800 truncate"><span class="px-1 py-0.5 rounded ${slMeta.pillCls} text-[8px] mr-1">${slMeta.short}</span>${p.name}</span>
+                          <span class="px-1.5 py-0.5 rounded text-[9px] font-black ${pm.earned > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}">${pm.pctRound}%</span>
+                        </div>
+                        <div class="flex items-baseline justify-between text-[11px] font-black">
+                          <span class="text-slate-900">${pm.teamSold.toFixed(2)} / ${pm.teamTarget.toFixed(2)} ${unitLbl}</span>
+                          <span class="${pm.earned > 0 ? 'text-emerald-700' : 'text-indigo-700'}">${pm.earned > 0 ? `✓ ৳${pm.earned.toLocaleString()}` : `90%:৳${pm.tl90} • 100%:৳${pm.tl100}`}</span>
+                        </div>
+                      </div>
+                    `;
+                  }
+                  const sumSold = teamCalcs.reduce((s, c) => s + ((c.perProductMap[k] && c.perProductMap[k].teamSold) || 0), 0);
+                  const sumTgt = teamCalcs.reduce((s, c) => s + ((c.perProductMap[k] && c.perProductMap[k].teamTarget) || 0), 0);
+                  const sumEarned = teamCalcs.reduce((s, c) => s + ((c.perProductMap[k] && c.perProductMap[k].earned) || 0), 0);
+                  const sumPct = sumTgt > 0 ? Math.round((sumSold / sumTgt) * 100) : 0;
+                  return `
+                    <div class="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-1">
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="text-[10px] font-black text-slate-800 truncate"><span class="px-1 py-0.5 rounded ${slMeta.pillCls} text-[8px] mr-1">${slMeta.short}</span>${p.name}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-slate-100 text-slate-700">${sumPct}%</span>
+                      </div>
+                      <div class="flex items-baseline justify-between text-[11px] font-black">
+                        <span class="text-slate-900">${sumSold.toFixed(2)} / ${sumTgt.toFixed(2)} ${unitLbl}</span>
+                        <span class="${sumEarned > 0 ? 'text-emerald-700' : 'text-slate-500'}">TL Won: ৳${sumEarned.toLocaleString()}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        const pillBtn = (val, label) => {
+          const isSel = activeFilter === val;
+          const isLiveDot = (val === liveSlot) ? `<span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-amber-300' : 'bg-emerald-500'} inline-block"></span>` : '';
+          return `<button type="button" onclick="window.setDriveProdSprintFilterV150('${val}')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${isSel ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">${isLiveDot}${label}</button>`;
+        };
+
+        return `
+          <div class="space-y-4">
+            ${isSupervisor(u) ? renderSupervisorQuickChannelTeamBar(driveProdTeamScope, "setDriveProdTeam") : ""}
+            <div class="card-dynamic p-5 bg-white border border-slate-200/90 shadow-xs space-y-3.5">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 pb-3.5 border-b border-slate-100">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <h2 class="text-lg font-black text-slate-900">
+                    <i class="fa-solid fa-box-open text-amber-500 mr-2"></i>Drive Product (${monthLabel})
+                  </h2>
+                  <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    ${pillBtn('S1', 'Sprint 1 (1–10)')}
+                    ${pillBtn('S2', 'Sprint 2 (11–20)')}
+                    ${pillBtn('S3', `Sprint 3 (21–${endDay})`)}
+                    ${pillBtn('ALL', `All ${allProdKeys.length} Products`)}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  ${hasFeatureAccess(u, 'feat_edit_products') ? `
+                  <button onclick="openProductConfigModal()" class="h-9 px-3.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-sliders"></i> Edit Product Targets
+                  </button>
+                  ` : ''}
+                  ${!isCurrentChannelReadOnlyForUser(u) ? `
+                  <button onclick="openDriveProductModal('${u.role === 'agent' ? u.id : (driveProdAgentId !== 'ALL' ? driveProdAgentId : '')}')" class="h-9 px-4 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-xl text-xs font-extrabold shadow-sm inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-calendar-plus"></i> Update Drive Product
+                  </button>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start">
+                  <span class="text-[10px] font-black uppercase text-slate-400 px-2 hidden sm:inline"><i class="fa-solid fa-filter mr-1"></i>Team:</span>
+                  ${getActiveChannelMeta().teams.map(tn => `<button onclick="setDriveProdTeam('${tn}')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${driveProdTeamScope === tn ? getTeamBannerHeaderColor(tn) + ' text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">${tn}</button>`).join('')}
+                  <button onclick="setDriveProdTeam('ALL')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${driveProdTeamScope === 'ALL' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80'}">All (${allAgents.length})</button>
+                </div>
+
+                <div class="h-9 inline-flex items-center gap-2 bg-amber-50 border border-amber-200 px-3.5 rounded-xl self-start sm:self-auto">
+                  <i class="fa-solid fa-user-check text-amber-600 text-xs"></i>
+                  <span class="text-[10px] font-extrabold uppercase text-amber-800">Agent:</span>
+                  <select onchange="setDriveProdAgent(this.value)" class="bg-transparent text-xs font-extrabold text-amber-950 focus:outline-none cursor-pointer">
+                    <option value="ALL" ${driveProdAgentId === 'ALL' ? 'selected' : ''}>All Agents (${teamFilteredAgents.length})</option>
+                    ${teamFilteredAgents.map(ag => `<option value="${ag.id}" ${String(driveProdAgentId) === String(ag.id) ? 'selected' : ''}>${ag.name} (${ag.id})</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            ${tlSummaryStripHtml}
+
+            <div class="card-dynamic overflow-hidden overflow-x-auto">
+              <div class="px-5 py-3 bg-slate-900 text-white flex items-center justify-between gap-2">
+                <span class="text-xs font-black uppercase tracking-wider">
+                  <i class="fa-solid fa-ranking-star text-amber-400 mr-1.5"></i>Agent-Wise Drive Product (${activeFilter === 'ALL' ? 'All 6 Products' : window.getSprintSlotMetaV150(activeFilter, mk).label} • ${monthLabel})
+                </span>
+                ${(typeof window.canCurrentUserDownloadCsvV57 !== 'function' || window.canCurrentUserDownloadCsvV57()) ? `
+                  <button type="button" onclick="exportDriveProductCsv()" class="h-7 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-[10px] font-black shadow-xs inline-flex items-center gap-1 cursor-pointer">
+                    <i class="fa-solid fa-file-csv"></i> Download CSV
+                  </button>
+                ` : ''}
+              </div>
+              <table class="w-full text-left text-xs whitespace-nowrap">
+                <thead class="table-header-light uppercase font-extrabold">
+                  <tr>
+                    <th class="p-3.5">SL</th>
+                    <th class="p-3.5">Agent Name & ID</th>
+                    <th class="p-3.5">Team</th>
+                    ${visibleProdKeys.map(k => {
+                      const p = activeProds[k];
+                      const uLbl = window.getProductUnitLabelV150(p);
+                      const slM = window.getSprintSlotMetaV150(p.sprintSlot, mk);
+                      return `<th class="p-3.5 text-center"><span class="px-1.5 py-0.5 rounded ${slM.pillCls} text-[8px] font-black mr-1">${slM.short}</span>${p.name}<br><span class="text-[10px] text-amber-600 font-extrabold">Goal: ${p.targetKg} ${uLbl} • 90%:৳${p.bonus90} / 100%:৳${p.bonus100}</span></th>`;
+                    }).join('')}
+                    <th class="p-3.5 text-center">Earned Bonus</th>
+                    <th class="p-3.5">Last Update & Range</th>
+                    <th class="p-3.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-semibold">
+                  ${rowsData.map((st, idx) => {
+                    const isMe = String(st.agent.id) === String(u.id);
+                    const canUpdateThisRow = !isCurrentChannelReadOnlyForUser(u) && (isAdmin || isMe);
+                    return `
+                      <tr class="${isMe ? 'bg-blue-50/70 font-extrabold' : 'hover:bg-slate-50'}">
+                        <td class="p-3.5 font-black text-slate-500">#${idx + 1}</td>
+                        <td class="p-3.5 font-extrabold text-slate-900">
+                          <div class="flex items-center gap-2.5">
+                            ${renderUserAvatarHtml(st.agent, 'w-8 h-8 rounded-xl text-xs', 'bg-amber-100 text-amber-800', isMe || isAdmin)}
+                            <div>
+                              <span>${st.agent.name}</span> <span class="text-slate-400 text-[10px]">(${st.agent.id})</span>
+                              ${isMe ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">YOU</span>` : ''}
+                            </div>
+                          </div>
+                        </td>
+                        <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${getTeamBadgeClasses(st.agent.team)}">${st.agent.team}</span></td>
+                        ${visibleProdKeys.map(k => {
+                          const pObj = activeProds[k];
+                          const uLbl = window.getProductUnitLabelV150(pObj);
+                          const val = st.prodKg[k] || 0;
+                          const tgt = Number(pObj.targetKg) || 1;
+                          const pct = Math.round((val / tgt) * 100);
+                          const barWidth = Math.min(100, pct);
+                          const isRewardUnlocked = isDriveProductRewardUnlockedV101(pObj, val, tgt);
+                          const badgeClass = isRewardUnlocked
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : (val > 0 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-50 text-slate-400 border-slate-100');
+                          const barColor = isRewardUnlocked ? 'bg-emerald-500' : (val > 0 ? 'bg-amber-500' : 'bg-slate-200');
+                          return `
+                            <td class="p-2.5 text-center align-middle">
+                              <div class="inline-flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl border ${badgeClass} min-w-[112px]">
+                                <div class="flex items-baseline gap-1">
+                                  <span class="font-black text-xs ${val > 0 ? 'text-slate-900' : 'text-slate-400'}">${val.toFixed(2)} ${uLbl}</span>
+                                  <span class="text-[9px] font-extrabold ${isRewardUnlocked ? 'text-emerald-700' : 'text-slate-500'}">(${pct}%)</span>
+                                </div>
+                                <div class="w-full bg-slate-200/70 h-1 rounded-full mt-1 overflow-hidden">
+                                  <div class="${barColor} h-1 rounded-full" style="width:${barWidth}%"></div>
+                                </div>
+                                <span class="text-[9px] font-bold text-slate-400 mt-0.5">Goal: ${tgt} ${uLbl}</span>
+                              </div>
+                            </td>
+                          `;
+                        }).join('')}
+                        <td class="p-3.5 text-center">
+                          <span class="px-2.5 py-1 rounded-xl ${st.visibleBonus > 0 ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-400'} font-black text-xs">
+                            ৳${st.visibleBonus.toLocaleString()}
+                          </span>
+                        </td>
+                        <td class="p-3.5">
+                          ${st.lastSubmittedDate === 'Not Updated Yet'
+                            ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 text-[11px] font-bold"><i class="fa-regular fa-clock"></i> Not Updated Yet</span>`
+                            : `<div class="inline-flex flex-col px-3 py-1.5 rounded-xl bg-amber-50/80 border border-amber-200">
+                                <span class="text-[11px] font-black text-slate-900"><i class="fa-regular fa-calendar-check text-amber-600 mr-1"></i>${st.lastSubmittedDate.split('(')[0].trim()}</span>
+                                ${st.lastSubmittedDate.includes('(') ? `<span class="text-[9px] font-bold text-amber-800">Range: ${st.lastSubmittedDate.substring(st.lastSubmittedDate.indexOf('(') + 1).replace(')', '')}</span>` : ''}
+                              </div>`
+                          }
+                        </td>
+                        <td class="p-3.5 text-right">
+                          ${canUpdateThisRow ? `
+                            <button onclick="openDriveProductModal('${st.agent.id}')" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg font-extrabold text-[11px] cursor-pointer">
+                              <i class="fa-solid fa-pen mr-1"></i>Update Total
+                            </button>
+                          ` : '-'}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+                <tfoot class="bg-slate-900 text-white font-black text-xs">
+                  <tr>
+                    <td colspan="3" class="p-4 uppercase tracking-wider text-amber-400">
+                      <i class="fa-solid fa-calculator mr-1.5"></i> Total Sum (${rowsData.length} ${rowsData.length === 1 ? 'Agent' : 'Agents'})
+                    </td>
+                    ${visibleProdKeys.map(k => {
+                      const uLbl = window.getProductUnitLabelV150(activeProds[k]);
+                      const totVal = grandProdTotals[k] || 0;
+                      const totTgt = (Number(activeProds[k].targetKg) || 0) * (rowsData.length || 1);
+                      const pct = totTgt > 0 ? Math.round((totVal / totTgt) * 100) : 0;
+                      return `<td class="p-4 text-center text-amber-300">${totVal.toFixed(2)} / ${totTgt.toFixed(2)} ${uLbl} <span class="block text-[10px] text-emerald-300 font-black">${pct}% Achieved</span></td>`;
+                    }).join('')}
+                    <td class="p-4 text-center text-emerald-300 text-sm">৳${sumVisibleBonus.toLocaleString()}</td>
+                    <td colspan="2" class="p-4 text-slate-300">Floor Total (${mk})</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        `;
+      };
+
+      const _origExportDriveProdCsvV150 = exportDriveProductCsv;
+      exportDriveProductCsv = function() {
+        const mk = selectedMonthKey;
+        if (!window.isDec2026OrLaterV150(mk)) return _origExportDriveProdCsvV150();
+
+        const allAgents = getUsersForMonth(mk).filter(usr => usr.role === 'agent' && !isPendingOrFloatingAgent(usr));
+        const allSales = deduplicateSalesRecordsList(getStored('sales_records', []));
+        const monthSales = allSales.filter(s => String(s.date || '').endsWith(mk));
+        const activeProds = getActiveProductsForMonth(mk);
+        const prodKeys = Object.keys(activeProds);
+
+        const teamFilteredAgents = driveProdTeamScope === 'ALL'
+          ? allAgents
+          : allAgents.filter(a => normalizeTeamNameAlias(a.team) === normalizeTeamNameAlias(driveProdTeamScope));
+        const displayedAgents = driveProdAgentId === 'ALL'
+          ? teamFilteredAgents
+          : teamFilteredAgents.filter(a => String(a.id) === String(driveProdAgentId));
+
+        const grandProdTotals = {};
+        prodKeys.forEach(k => { grandProdTotals[k] = 0; });
+        let grandAgentBonus = 0;
+
+        const rowsData = displayedAgents.map(ag => {
+          const st = computeAgentDriveProductStats(ag, monthSales, mk);
+          let agBonus = 0;
+          prodKeys.forEach(k => {
+            const val = Number(st.prodKg[k]) || 0;
+            grandProdTotals[k] = Number(((grandProdTotals[k] || 0) + val).toFixed(2));
+            agBonus += Number(window.computeSingleProductIncentiveV57(k, activeProds[k], val, Number(activeProds[k].targetKg) || 0).cash) || 0;
+          });
+          grandAgentBonus += agBonus;
+          return { ...st, agBonus };
+        }).sort((a, b) => b.agBonus - a.agBonus || b.totalKgAll - a.totalKgAll);
+
+        const prodExpandedHeaders = [];
+        prodKeys.forEach(k => {
+          const p = activeProds[k];
+          const uLbl = window.getProductUnitLabelV150(p);
+          const slTag = (p.sprintSlot && p.sprintSlot !== 'FULL') ? `[${p.sprintSlot}] ` : '';
+          prodExpandedHeaders.push(`${slTag}${p.name} Sold (${uLbl})`, `${slTag}${p.name} Target (${p.targetKg} ${uLbl})`, `${slTag}${p.name} Achieved (%)`);
+        });
+
+        const headers = ['SL', 'Emp ID', 'Agent Name', 'Team', ...prodExpandedHeaders, 'Agent Earned Product Bonus (BDT)', 'Last Update & Date Range'];
+        const csvRows = rowsData.map((st, idx) => {
+          const prodCells = [];
+          prodKeys.forEach(k => {
+            const sold = Number(st.prodKg[k] || 0);
+            const tgt = Number(activeProds[k].targetKg || 0);
+            const pct = tgt > 0 ? Math.round((sold / tgt) * 100) + '%' : '0%';
+            prodCells.push(sold.toFixed(2), tgt.toFixed(2), pct);
+          });
+          return [idx + 1, st.agent.id, st.agent.name, st.agent.team, ...prodCells, st.agBonus, st.lastSubmittedDate || '-'];
+        });
+
+        const grandProdCells = [];
+        prodKeys.forEach(k => {
+          const totSold = Number(grandProdTotals[k] || 0);
+          const totTgt = Number((activeProds[k].targetKg || 0) * (rowsData.length || 1));
+          const pct = totTgt > 0 ? Math.round((totSold / totTgt) * 100) + '%' : '0%';
+          grandProdCells.push(totSold.toFixed(2), totTgt.toFixed(2), pct);
+        });
+        csvRows.push(['TOTAL', 'ALL', `GRAND TOTAL (${rowsData.length} Agents)`, driveProdTeamScope, ...grandProdCells, grandAgentBonus, `Month: ${mk}`]);
+
+        // Append TL Team Drive Product Bonus summary rows for TL/Supervisor
+        if (canViewAll(currentUser)) {
+          const teamsToExport = driveProdTeamScope !== 'ALL' ? [normalizeTeamNameAlias(driveProdTeamScope)] : getActiveChannelMeta().teams;
+          teamsToExport.forEach(tn => {
+            const tc = window.computeTeamTlDriveProductBonusV150(tn, mk, monthSales);
+            const tlCells = [];
+            prodKeys.forEach(k => {
+              const pm = tc.perProductMap[k] || { teamSold: 0, teamTarget: 0, pctRound: 0 };
+              tlCells.push(pm.teamSold.toFixed(2), pm.teamTarget.toFixed(2), pm.pctRound + '%');
+            });
+            csvRows.push(['TL BONUS', '-', `TL Team Summary (${tn} • ${tc.agentCount} Ag)`, tn, ...tlCells, tc.tlProdMoney, tc.tlProdBadges.join(' | ') || '0 unlocked']);
+          });
+        }
+
+        const safeMonth = mk.replace('/', '-');
+        downloadPortalCsvFile(`Drive_Product_${driveProdTeamScope.replace(/\s+/g, '_')}_${safeMonth}.csv`, headers, csvRows);
+      };
+
+      // -----------------------------------------------------------------------
+      // 7. EDIT PRODUCT TARGETS & EDIT SPRINT REWARDS MODALS UPGRADE
+      //    (Supports Sprint Slot, Unit kg/L, TL 90%/100%, & After 110% Rate!)
+      // -----------------------------------------------------------------------
+      const _origRenderProdCfgModalV150 = renderProductConfigModal;
+      renderProductConfigModal = function() {
+        let htmlOut = _origRenderProdCfgModalV150();
+        try {
+          const allProds = getAllConfiguredProductsForMonth(selectedMonthKey);
+          Object.keys(allProds).forEach(k => {
+            const p = allProds[k];
+            const curUnit = window.getProductUnitLabelV150(p);
+            const curSlot = p.sprintSlot || 'FULL';
+            const tl90 = Number(p.tlBonus90) || 0;
+            const tl100 = Number(p.tlBonus100) || 0;
+            const anchor = `id="cfg_aiKw_${k}"`;
+            const idxA = htmlOut.indexOf(anchor);
+            if (idxA !== -1) {
+              const closeDiv = htmlOut.indexOf('</div>\n                        </div>', idxA);
+              if (closeDiv !== -1) {
+                const extraRowHtml = `
+                        <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-center pt-1.5 border-t border-slate-200/50">
+                          <div class="hidden sm:block sm:col-span-1"></div>
+                          <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-bold text-blue-700 uppercase mb-0.5"><i class="fa-solid fa-bolt mr-1"></i>Sprint Slot</label>
+                            <select id="cfg_sprintSlot_${k}" class="w-full px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-extrabold text-slate-800 cursor-pointer">
+                              <option value="FULL" ${curSlot === 'FULL' ? 'selected' : ''}>Full Month</option>
+                              <option value="S1" ${curSlot === 'S1' ? 'selected' : ''}>Sprint 1 (1–10)</option>
+                              <option value="S2" ${curSlot === 'S2' ? 'selected' : ''}>Sprint 2 (11–20)</option>
+                              <option value="S3" ${curSlot === 'S3' ? 'selected' : ''}>Sprint 3 (21–End)</option>
+                            </select>
+                          </div>
+                          <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-bold text-teal-700 uppercase mb-0.5">Unit (kg / L)</label>
+                            <select id="cfg_unit_${k}" class="w-full px-2.5 py-1.5 bg-white border border-teal-200 rounded-lg text-xs font-extrabold text-slate-800 cursor-pointer">
+                              <option value="kg" ${curUnit !== 'L' ? 'selected' : ''}>kg (Kilogram)</option>
+                              <option value="L" ${curUnit === 'L' ? 'selected' : ''}>L (Liter)</option>
+                            </select>
+                          </div>
+                          <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-bold text-indigo-700 uppercase mb-0.5"><i class="fa-solid fa-crown text-amber-500 mr-1"></i>TL Team 90% (৳)</label>
+                            <input type="number" min="0" id="cfg_tl90_${k}" value="${tl90}" class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs font-extrabold text-indigo-900">
+                          </div>
+                          <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-bold text-indigo-700 uppercase mb-0.5"><i class="fa-solid fa-crown text-amber-500 mr-1"></i>TL Team 100% (৳)</label>
+                            <input type="number" min="0" id="cfg_tl100_${k}" value="${tl100}" class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs font-extrabold text-indigo-900">
+                          </div>
+                        </div>`;
+                const pos = closeDiv + '</div>\n                        </div>'.length;
+                htmlOut = htmlOut.slice(0, pos) + extraRowHtml + htmlOut.slice(pos);
+              }
+            }
+          });
+        } catch (eCfg150) {}
+        return htmlOut;
+      };
+
+      const _origSyncProdModalV150 = syncProductModalInputsToStorage;
+      syncProductModalInputsToStorage = function() {
+        const res = _origSyncProdModalV150();
+        try {
+          const allProds = getAllConfiguredProductsForMonth(selectedMonthKey);
+          Object.keys(allProds).forEach(k => {
+            const slotEl = document.getElementById(`cfg_sprintSlot_${k}`);
+            const unitEl = document.getElementById(`cfg_unit_${k}`);
+            const tl90El = document.getElementById(`cfg_tl90_${k}`);
+            const tl100El = document.getElementById(`cfg_tl100_${k}`);
+            (res.targetKeys || []).forEach(tk => {
+              if (res.configs[tk] && res.configs[tk].products && res.configs[tk].products[k]) {
+                const targetP = res.configs[tk].products[k];
+                if (slotEl) targetP.sprintSlot = slotEl.value || 'FULL';
+                if (unitEl) targetP.unit = unitEl.value || 'kg';
+                if (tl90El) targetP.tlBonus90 = Number(tl90El.value) || 0;
+                if (tl100El) targetP.tlBonus100 = Number(tl100El.value) || 0;
+                targetP._v150Saved = true;
+              }
+            });
+          });
+          setStored('monthly_configs', res.configs);
+        } catch (eSyncP150) {}
+        return res;
+      };
+
+      // Edit Sprint Rewards Modal: add editable "After 110% / 1 Lac (৳)" column!
+      const _origRenderSprintRewModalV150 = window.renderSprintRewardsConfigModalV58;
+      if (typeof _origRenderSprintRewModalV150 === 'function') {
+        window.renderSprintRewardsConfigModalV58 = function() {
+          let htmlOut = _origRenderSprintRewModalV150();
+          try {
+            const ch = window._sprintModalChannelV58 || (activeChannel === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK');
+            const prog = window.getSprintRewardProgramForMonthV58(ch, selectedMonthKey);
+            htmlOut = htmlOut.replace(
+              `<th class="p-3">Any 2 Extra (৳)</th>`,
+              `<th class="p-3">Any 2 Extra (৳)</th>\n                        <th class="p-3 text-amber-300">After 110% / Lac (৳)</th>`
+            );
+            ['A+', 'A', 'A-', 'B', 'C'].forEach(g => {
+              const r = prog[g] || {};
+              const rateVal = (r.over110Rate !== undefined && r.over110Rate !== null) ? Number(r.over110Rate) : (window.isDec2026OrLaterV150(selectedMonthKey) ? 1000 : 0);
+              const marker = `id="cfg_sr_${g}_any2Extra"`;
+              const idxM = htmlOut.indexOf(marker);
+              if (idxM !== -1) {
+                const endTd = htmlOut.indexOf('</td>', idxM);
+                if (endTd !== -1) {
+                  const ins = `</td>\n                            <td class="p-2"><input type="number" min="0" id="cfg_sr_${g}_over110Rate" value="${rateVal}" class="w-24 px-2 py-1.5 bg-purple-50/60 border border-purple-200 rounded-lg text-xs font-extrabold text-purple-900">`;
+                  htmlOut = htmlOut.slice(0, endTd) + ins + htmlOut.slice(endTd);
+                }
+              }
+            });
+          } catch (eSpM150) {}
+          return htmlOut;
+        };
+      }
+
+      const _origSaveSprintRewV150 = window.handleSaveSprintRewardsConfigV58;
+      if (typeof _origSaveSprintRewV150 === 'function') {
+        window.handleSaveSprintRewardsConfigV58 = function(e) {
+          const draftOver110 = {};
+          ['A+', 'A', 'A-', 'B', 'C'].forEach(g => {
+            const el = document.getElementById(`cfg_sr_${g}_over110Rate`);
+            if (el) draftOver110[g] = Number(el.value) || 0;
+          });
+          const _origOpenConfirmTmp = openConfirmWarningModal;
+          openConfirmWarningModal = function(t, m, b, cb, lbl, isW) {
+            openConfirmWarningModal = _origOpenConfirmTmp;
+            return _origOpenConfirmTmp(t, m, b, async () => {
+              await cb();
+              const ch = window._sprintModalChannelV58 || (activeChannel === 'WHATSAPP' ? 'WHATSAPP' : 'FACEBOOK');
+              const effKey = ch === 'WHATSAPP' ? `WA_${selectedMonthKey}` : selectedMonthKey;
+              let configs = getStored('monthly_configs', {});
+              if (configs[effKey] && configs[effKey].sprintRewards) {
+                Object.keys(draftOver110).forEach(g => {
+                  if (configs[effKey].sprintRewards[g]) {
+                    configs[effKey].sprintRewards[g].over110Rate = draftOver110[g];
+                    configs[effKey].sprintRewards[g]._v150Saved = true;
+                  }
+                });
+                setStored('monthly_configs', configs);
+                postToSheet('SAVE_MONTHLY_CONFIG', {
+                  monthKey: effKey,
+                  configJson: JSON.stringify(configs[effKey]),
+                  skipRebuild: true
+                }).catch(() => {});
+              }
+            }, lbl, isW);
+          };
+          return _origSaveSprintRewV150(e);
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. AUTO-SYNC DEC 2026+ PRODUCTS TO MASTER + MIRROR GOOGLE SHEETS
+      //    WHEN SUPER ADMIN CLICKS "Sync Sheet (12/2026)" (appscript-v40.js!)
+      // -----------------------------------------------------------------------
+      const _origForceSyncSheetsV150 = handleForceSyncBothSheetsNow;
+      handleForceSyncBothSheetsNow = function() {
+        if (!isSuperAdmin(currentUser)) return;
+        const mk = selectedMonthKey;
+        if (window.isDec2026OrLaterV150(mk)) {
+          const configs = getStored('monthly_configs', {});
+          const activeDecProds = getAllConfiguredProductsForMonth(mk);
+          const stampedProds = {};
+          Object.keys(activeDecProds).forEach(k => {
+            stampedProds[k] = { ...activeDecProds[k], _v150Saved: true };
+          });
+          [mk, `WA_${mk}`].forEach(tk => {
+            if (!configs[tk]) configs[tk] = { users: {}, products: {} };
+            configs[tk].products = { ...stampedProds };
+            postToSheet('SAVE_MONTHLY_CONFIG', {
+              monthKey: tk,
+              configJson: JSON.stringify(configs[tk]),
+              skipRebuild: true
+            }).catch(() => {});
+          });
+          setStored('monthly_configs', configs);
+          markLocalUserOrConfigMutatedNow();
+        }
+        return _origForceSyncSheetsV150();
+      };
+
+      // -----------------------------------------------------------------------
+      // 9. AI SMART ERP IMPORTER — ALL 24 DECEMBER 2026 SKUs & DYNAMIC HEADERS/UNITS
+      //    (Nov 2026 SKU parsing 100% preserved!)
+      // -----------------------------------------------------------------------
+      window.DEC2026_SKU_CODE_MAP_V150 = {
+        // S1: Glarvest Organic Extra Virgin Olive Oil (L) -> pinkSalt slot
+        'A000337': { cat: 'pinkSalt', unitKg: 1.0, label: '1000ml (1L)', unit: 'L' },
+        'A000338': { cat: 'pinkSalt', unitKg: 5.0, label: '5L', unit: 'L' },
+        'A000339': { cat: 'pinkSalt', unitKg: 0.5, label: '500ml (0.5L)', unit: 'L' },
+        // S2: Lychee Flower Honey (kg) -> blackGarlic slot
+        'A000083': { cat: 'blackGarlic', unitKg: 1.0, label: '1kg', unit: 'kg' },
+        'A000216': { cat: 'blackGarlic', unitKg: 0.25, label: '250g', unit: 'kg' },
+        'A000121': { cat: 'blackGarlic', unitKg: 0.5, label: '500g', unit: 'kg' },
+        'A000654': { cat: 'blackGarlic', unitKg: 0.36, label: '15g×24 BOX (360g)', unit: 'kg' },
+        'A000653': { cat: 'blackGarlic', unitKg: 0.192, label: '8g×24 BOX (192g)', unit: 'kg' },
+        'A000673': { cat: 'blackGarlic', unitKg: 0.096, label: '8g×12 ATC BOX (96g)', unit: 'kg' },
+        // S2: Virgin Coconut Oil (L) -> gawaGhee slot
+        'A000902': { cat: 'gawaGhee', unitKg: 1.0, label: '1L', unit: 'L' },
+        'A000903': { cat: 'gawaGhee', unitKg: 0.5, label: '500ml (0.5L)', unit: 'L' },
+        // S3: Sukkari Mufattal Dates (kg) -> ajwa slot
+        'A000185': { cat: 'ajwa', unitKg: 1.0, label: '1kg', unit: 'kg' },
+        'A000082': { cat: 'ajwa', unitKg: 3.0, label: '3kg', unit: 'kg' },
+        // S1: Black Seed Honey (kg) -> bsHoney slot
+        'A000007': { cat: 'bsHoney', unitKg: 1.0, label: '1kg', unit: 'kg' },
+        'A000215': { cat: 'bsHoney', unitKg: 0.25, label: '250g', unit: 'kg' },
+        'A000006': { cat: 'bsHoney', unitKg: 0.5, label: '500g', unit: 'kg' },
+        // S3: Sundarban Honey (kg) -> sunHoney slot
+        'A000009': { cat: 'sunHoney', unitKg: 1.0, label: '1kg', unit: 'kg' },
+        'A000214': { cat: 'sunHoney', unitKg: 0.25, label: '250gm', unit: 'kg' },
+        'A000008': { cat: 'sunHoney', unitKg: 0.5, label: '500gm', unit: 'kg' },
+        'A000656': { cat: 'sunHoney', unitKg: 0.36, label: '15g×24 BOX (360g)', unit: 'kg' },
+        'A000655': { cat: 'sunHoney', unitKg: 0.192, label: '8g×24 BOX (192g)', unit: 'kg' }
+      };
+
+      const _origParseErpRowV150 = parseErpProductSummaryRow;
+      parseErpProductSummaryRow = function(lineText) {
+        const raw = String(lineText || '').trim();
+        const lower = raw.toLowerCase();
+        if (!lower || lower.startsWith('products:') || lower.startsWith('report filters') || /^total\s*:/i.test(lower) || /product\s*name.*quantity\s*sold/i.test(lower)) {
+          return null;
+        }
+
+        // Helper to extract trailing sold quantity cleanly (handles barcodes, cost prices ৳0.00, OCR "II"->11)
+        function extractErpSoldQtyV150(rawLine, cutAfterIdx) {
+          let tail = (cutAfterIdx && cutAfterIdx > 0) ? rawLine.substring(cutAfterIdx) : rawLine;
+          const storeM = tail.match(/ghorer\s*bazar/i);
+          if (storeM) {
+            tail = tail.substring(storeM.index + storeM[0].length);
+          } else {
+            tail = tail
+              .replace(/\bsukkari\s*750\b/gi, ' ')
+              .replace(/\b[A4][0O]{1,5}\d{1,6}\b/gi, ' ')
+              .replace(/\b894\d{6,12}\b/g, ' ')
+              .replace(/\b\d{6,16}\b/g, ' ');
+          }
+          tail = tail
+            .replace(/(?:[৳b68t€$]?\s*)?\d[\d,]*[.,]\d{2}\b/gi, ' ')
+            .replace(/\b[b68t]?0[.,]00\b/gi, ' ')
+            .replace(/\b00\b/g, ' ')
+            .replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b/g, ' ');
+          tail = tail
+            .replace(/(?:^|\s)[Il|1]{2}(?=\s*$)/g, ' 11')
+            .replace(/(?:^|\s)[Il|](?=\s*$)/g, ' 1')
+            .replace(/\b([1-9])[Il|]\b/g, '$11')
+            .replace(/\b[Il|]([0-9])\b/g, '1$1');
+          const intTokens = (tail.match(/\b(\d{1,4})\b/g) || [])
+            .map(t => parseInt(t, 10))
+            .filter(n => !isNaN(n) && n > 0 && n < 5000);
+          return intTokens.length > 0 ? intTokens[intTokens.length - 1] : 0;
+        }
+
+        // Check for December-specific SKU codes OR December-specific product/sachet patterns FIRST!
+        let decSku = null;
+        let skuEndIdx = 0;
+
+        // 1) Explicit Sukkari750 SKU -> ALWAYS 500g (0.5 kg), NEVER 750g!
+        const suk750M = raw.match(/\bsukkari\s*750\b/i);
+        if (suk750M) {
+          decSku = { cat: 'ajwa', unitKg: 0.5, label: '500g (Sukkari750)', unit: 'kg' };
+          skuEndIdx = suk750M.index + suk750M[0].length;
+        }
+
+        // 2) Standard A000xxx SKU code match
+        if (!decSku) {
+          const codeM = raw.match(/\b[A4][0O]{1,5}\d{1,6}\b/i);
+          if (codeM) {
+            const digitsOnly = codeM[0].replace(/^[^0O\d]/i, '').replace(/[Oo]/g, '0');
+            const normCode = 'A' + digitsOnly.padStart(6, '0');
+            if (window.DEC2026_SKU_CODE_MAP_V150[normCode]) {
+              // Only override shared honey codes when we're on >=12/2026 OR it's a new Dec SKU code
+              const isNewDecOnlyCode = !ERP_PRODUCT_CODE_MAP[normCode];
+              if (isNewDecOnlyCode || window.isDec2026OrLaterV150(selectedMonthKey)) {
+                decSku = window.DEC2026_SKU_CODE_MAP_V150[normCode];
+                skuEndIdx = codeM.index + codeM[0].length;
+              }
+            }
+          }
+        }
+
+        // 3) Sachet Box & Dec product name patterns (even if SKU code is clipped off on the right!)
+        if (!decSku) {
+          const isBS = /black\s*seed(?:\s*flower)?\s*honey|kalojira/i.test(lower);
+          const isLychee = /lychee|litchi|lichu/i.test(lower);
+          const isSun = /sundarban|sundorban|shunderban/i.test(lower);
+          const isOlive = /olive\s*oil|glarvest.*olive|extra\s*virgin/i.test(lower);
+          const isCoco = /coconut\s*oil/i.test(lower);
+          const isSukkari = /sukkari|mufattal|malaki/i.test(lower);
+
+          if (isBS && (/\(?\s*15\s*[x×*]\s*24\s*\)?|360\s*gm?/i.test(lower))) {
+            decSku = { cat: 'bsHoney', unitKg: 0.36, label: '15×24 Sachet (360g)', unit: 'kg' };
+          } else if (isBS && (/\(?\s*8\s*[x×*]\s*24\s*\)?|192\s*gm?/i.test(lower))) {
+            decSku = { cat: 'bsHoney', unitKg: 0.192, label: '8×24 Sachet (192g)', unit: 'kg' };
+          } else if (isLychee && (/15\s*g\s*[x×*]\s*24|360\s*gm?/i.test(lower))) {
+            decSku = { cat: 'blackGarlic', unitKg: 0.36, label: '15g×24 BOX (360g)', unit: 'kg' };
+          } else if (isLychee && (/8\s*g\s*[x×*]\s*24|192\s*gm?/i.test(lower))) {
+            decSku = { cat: 'blackGarlic', unitKg: 0.192, label: '8g×24 BOX (192g)', unit: 'kg' };
+          } else if (isLychee && (/atc\s*box|12\s*pc|96\s*gm?/i.test(lower))) {
+            decSku = { cat: 'blackGarlic', unitKg: 0.096, label: '8g×12 ATC BOX (96g)', unit: 'kg' };
+          } else if (isSun && (/15\s*g\s*[x×*]\s*24|360\s*gm?/i.test(lower))) {
+            decSku = { cat: 'sunHoney', unitKg: 0.36, label: '15g×24 BOX (360g)', unit: 'kg' };
+          } else if (isSun && (/8\s*g\s*[x×*]\s*24|192\s*gm?/i.test(lower))) {
+            decSku = { cat: 'sunHoney', unitKg: 0.192, label: '8g×24 BOX (192g)', unit: 'kg' };
+          } else if (isOlive || isCoco || isLychee || isSukkari) {
+            const cat = isOlive ? 'pinkSalt' : (isCoco ? 'gawaGhee' : (isLychee ? 'blackGarlic' : 'ajwa'));
+            const unit = (isOlive || isCoco) ? 'L' : 'kg';
+            const hasErpCols = /\b[A4][0O]{1,5}\d{1,6}\b|ghorer\s*bazar|\b894\d{7,10}\b|[৳$]\s*\d/i.test(raw);
+            if (!hasErpCols) {
+              const normDec = lower.replace(/(\d),(\d)/g, '$1.$2');
+              const dm = normDec.match(/(\d+(?:\.\d+)?)\s*(kg|kq|k9|gm|qm|9m|g|l|ltr|liter|litre|ml)\b/i);
+              if (dm) {
+                const v = parseFloat(dm[1]) || 0;
+                const uStr = dm[2].toLowerCase();
+                const qtyVal = (uStr.startsWith('k') || uStr.startsWith('l')) ? Number(v.toFixed(2)) : Number((v / 1000).toFixed(2));
+                if (qtyVal > 0) return { cat, unitKg: qtyVal, qty: 1, totalKg: qtyVal, itemSummary: `${qtyVal}${unit}` };
+              }
+            }
+            let uWeight = 1.0, uLbl = `1${unit}`;
+            const wm = lower.match(/(?<![.\d])(1000|500|250|200|400|100|1|3|5|0\.5|0\.25)\s*(kg|gm|g|liter|litre|ltr|l|ml)\b/i);
+            if (wm) {
+              const wn = parseFloat(wm[1]) || 1;
+              const wu = wm[2].toLowerCase();
+              uWeight = (wu.startsWith('k') || wu.startsWith('l')) ? wn : (wn / 1000);
+              uLbl = `${wn}${wu}`;
+              skuEndIdx = wm.index + wm[0].length;
+            }
+            decSku = { cat, unitKg: uWeight, label: uLbl, unit };
+          }
+        }
+
+        if (decSku) {
+          const hasErpCols = Boolean(skuEndIdx > 0) || /ghorer\s*bazar|\b894\d{7,10}\b|[৳$]\s*\d|\bbox\b|sachet/i.test(raw);
+          if (hasErpCols) {
+            const qty = extractErpSoldQtyV150(raw, skuEndIdx);
+            if (qty > 0) {
+              const totalVal = Number((decSku.unitKg * qty).toFixed(3));
+              const totalRounded = Number(totalVal.toFixed(2));
+              return {
+                cat: decSku.cat,
+                unitKg: decSku.unitKg,
+                qty,
+                totalKg: totalRounded,
+                itemSummary: `${decSku.label} × ${qty} = ${totalRounded}${decSku.unit}`
+              };
+            }
+          }
+        }
+
+        return _origParseErpRowV150(lineText);
+      };
+
+      // Dynamic Product Headers & Units inside AI ERP Import Modal & Preview Table
+      const _origRenderAiModalV150 = renderAiImportModal;
+      renderAiImportModal = function() {
+        let htmlOut = _origRenderAiModalV150();
+        if (!window.isDec2026OrLaterV150(selectedMonthKey)) return htmlOut;
+        const ap = getActiveProductsForMonth(selectedMonthKey);
+        const shortLbl = (k, fallback) => {
+          const p = ap[k];
+          if (!p) return fallback;
+          const u = window.getProductUnitLabelV150(p);
+          const nm = p.name.length > 14 ? p.name.split(' ').slice(0, 2).join(' ') : p.name;
+          return `${nm} (${u})`;
+        };
+        htmlOut = htmlOut
+          .replace('>Ajwa (kg)<', `>${shortLbl('ajwa', 'Sukkari (kg)')}<`)
+          .replace('>Salt (kg)<', `>${shortLbl('pinkSalt', 'Olive Oil (L)')}<`)
+          .replace('>Garlic (kg)<', `>${shortLbl('blackGarlic', 'Lychee H. (kg)')}<`)
+          .replace('>Sun.H (kg)<', `>${shortLbl('sunHoney', 'Sundarban (kg)')}<`)
+          .replace('>BS.H (kg)<', `>${shortLbl('bsHoney', 'Black Seed (kg)')}<`)
+          .replace('>Ghee (kg)<', `>${shortLbl('gawaGhee', 'Coconut Oil (L)')}<`);
+        return htmlOut;
+      };
+
+      const _origRenderAiPreviewV150 = renderAiDetectedPreviewTable;
+      renderAiDetectedPreviewTable = function() {
+        _origRenderAiPreviewV150();
+        if (!window.isDec2026OrLaterV150(selectedMonthKey)) return;
+        try {
+          const headlineEl = document.getElementById('aiSummaryHeadline');
+          const detailsEl = document.getElementById('aiSummaryDetails');
+          const ap = getActiveProductsForMonth(selectedMonthKey);
+          const replaceLegacy = (txt) => {
+            if (!txt) return txt;
+            return txt
+              .replace(/Ajwa Dates/g, ap.ajwa ? ap.ajwa.name : 'Sukkari Mufattal Malaki')
+              .replace(/Pink Salt\s*(?:\(([\d.]+)kg\)|:\s*<strong>([\d.]+)kg<\/strong>)/g, (m, g1, g2) => {
+                const nm = ap.pinkSalt ? ap.pinkSalt.name : 'Glarvest Olive Oil';
+                const u = window.getProductUnitLabelV150(ap.pinkSalt);
+                return g1 ? `${nm} (${g1}${u})` : `${nm}: <strong>${g2}${u}</strong>`;
+              })
+              .replace(/Pink Salt/g, ap.pinkSalt ? ap.pinkSalt.name : 'Glarvest Olive Oil')
+              .replace(/Black Garlic/g, ap.blackGarlic ? ap.blackGarlic.name : 'Lychee Flower Honey')
+              .replace(/Gawa Ghee\s*(?:\(([\d.]+)kg\)|:\s*<strong>([\d.]+)kg<\/strong>)/g, (m, g1, g2) => {
+                const nm = ap.gawaGhee ? ap.gawaGhee.name : 'Virgin Coconut Oil (Shosti)';
+                const u = window.getProductUnitLabelV150(ap.gawaGhee);
+                return g1 ? `${nm} (${g1}${u})` : `${nm}: <strong>${g2}${u}</strong>`;
+              })
+              .replace(/Gawa Ghee/g, ap.gawaGhee ? ap.gawaGhee.name : 'Virgin Coconut Oil (Shosti)');
+          };
+          if (headlineEl) headlineEl.innerHTML = replaceLegacy(headlineEl.innerHTML);
+          if (detailsEl) detailsEl.innerHTML = replaceLegacy(detailsEl.innerHTML);
+        } catch (eAiLbl150) {}
+      };
+    } catch (errV150) {
+      console.error('Non-fatal patch v150 warning:', errV150);
     }
 
   </script>
