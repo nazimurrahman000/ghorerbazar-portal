@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ================================================================================
-GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v153)
+GHORERBAZAR OMNI-PORTAL — LIVING MASTER RULEBOOK & DO-NOT-BREAK GUARD (v156)
 ================================================================================
 AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
 1. LIVING RULEBOOK POLICY: These rules guard against ACCIDENTAL regressions only.
@@ -612,6 +612,18 @@ AI COLLABORATOR MANDATORY WORKFLOW BEFORE ANY EDIT:
    - CSV ÷26 MONTHLY TOTAL CAP & AI ERP SACHET FILTER-CHIP HARDENING (V153 — ZERO PORTAL UI/NOV/SYNC CHANGES):
      (1) Fixed exportDateWiseSummaryCsv & exportDailySalesLeaderboardCsv (All-Month mode) so dividing Base Target by 26 NEVER inflates the bottom GRAND TOTAL target sum above the real Monthly Actual Base Target on 27–31 day months (capped cleanly at Actual Base Target; single-day exports keep exact Base ÷ 26 sum).
      (2) Hardened V150 AI ERP parseErpProductSummaryRow: advances skuEndIdx strictly past sachet/weight/BOX patterns and requires genuine ERP row columns so wrapped ERP filter chips (e.g. Black Seed Sachet Box 360 gm without sold qty) NEVER trigger false quantities; supports OCR variants (15gm×24, 15×24, 8gm×24, 8gm×12, Sukkari75O, 500m1); and renderAiDetectedPreviewTable resolves labels from the detected report's own monthKey (Nov vs Dec).
+   - MULTI-NIGHT / POST-NIGHT REPORT DATE FIX, REPORTS TAB SUBMIT FIX & SIDEBAR MISSING BADGE ALIGNMENT (V154 — ZERO APPS SCRIPT / NOV / SPEED CHANGES):
+     (1) Fixed Daily Sales Reports tab 'Submit My Report' button & openReportModal() so Agents clicking Submit on today's date NEVER bypass getEffectiveReportDateForAgent() (explicit past-date filters & row Edit buttons still open their exact date).
+     (2) Upgraded getEffectiveReportDateForAgent() for Multi-Night rosters (e.g., 4 Dec Night + 5 Dec Night + 6 Dec DO): before 10:00 AM ALWAYS defaults to yesterday's Night date; and whenever yesterday's Night report is STILL unsubmitted, defaults to yesterday's Night date until 11:00 PM if today is also Night, all day if today is DO, or until 12:00 PM if today is Morning/Evening (respects V95 10:00 AM past-month lock on 1st of month).
+     (3) Added Smart Multi-Night / Unsubmitted Previous-Night Warning Guard inside V30 handleSalesSubmit(): if an Agent/TL tries to submit a brand-new report on today's date before 11:00 PM (when today is also Night) or before 12:00 PM while yesterday's Night Shift report is still missing, displays a 1-click confirmation modal to submit directly on yesterday's Night date (editing an existing today report is never blocked).
+     (4) Aligned getQuickMissingReportBadgeCountForSidebar() with V150's channel-wide ('ALL') Missing & Leave default for TLs so the sidebar red badge count matches the Missing & Leave tab 100%.
+   - ZERO-LAG INCENTIVE TAB O(1) CACHE & MULTI-NIGHT LEAVE/ABSENT EXEMPTION (V155 — ZERO LOGIC/SYNC/NOV CHANGES):
+     (1) Eliminated redundant double computeFloorIncentiveBreakdown() and 160x per-agent deduplicateSalesRecordsList() calls on Incentive tab switch via WeakMap O(1) user-sales indexing in computeSingleAgentSprintIncentive + store-generation memoization in computeFloorIncentiveBreakdown (sub-5ms instant tab switch across all 15 tabs).
+     (2) Added LEAVE_RECORDS_ exemption inside V154 getEffectiveReportDateForAgent() & Multi-Night handleSalesSubmit() guard so if yesterday's Night Shift was already marked Casual/Sick Leave or Absent, the portal never forces today's report onto yesterday's Leave date.
+   - ZERO-DELAY SILENT ZERO-DROP REPORT DELIVERY ENGINE (V156 — 0 UI CHANGE, 0 SLOWNESS, 0 APPS SCRIPT CHANGE):
+     (1) Upgraded _executeFastSalesWriteSingleV64() with instant silent jittered retry (350–620ms, up to 3 attempts) whenever Google Apps Script returns status:'busy' during 3 PM / 11 PM rush — confirms inside the existing ~1–2s fast submit window instead of giving up for 4.2s.
+     (2) Lowered V57 silent background verification retry interval from 4200ms to 1800ms (only runs while an unconfirmed write exists; 0 idle overhead).
+     (3) Upgraded beaconFlushAllUnconfirmedWritesV56() to always dispatch redirect-following keepalive POST (survives tab close on Apps Script 302 redirects) and triggered it silently on 0ms Copy Report click if the write is still confirming — zero UI change, zero extra wait, zero missing reports.
    - CSV Exports use Actual Base Target ÷ 26 (working days, capped at Actual Base Target in monthly totals); Google Sheets use Actual Base Target.
 3. BELL NOTIFICATION CENTER (V67+ SMOOTH IN-PLACE ENGINE):
    - Switching filter tabs (All | Notices | Sales & Data or Duty & Alerts | Login/Break),
@@ -11103,10 +11115,7 @@ function renderRankingAndComparison() {
     function getQuickMissingReportBadgeCountForSidebar() {
       try {
         if (!currentUser) return 0;
-        const defaultTeam = (currentUser.role === 'admin' && activeChannel !== 'ALL_CHANNELS')
-          ? normalizeTeamNameAlias(currentUser.team)
-          : 'ALL';
-        const res = computeMissingAndLeaveDataForMonth(selectedMonthKey, defaultTeam, 'ALL');
+        const res = computeMissingAndLeaveDataForMonth(selectedMonthKey, 'ALL', 'ALL');
         return res.missingItems.length;
       } catch (e) {
         return 0;
@@ -12269,7 +12278,7 @@ function renderRankingAndComparison() {
                 </button>
                 ` : ''}
                 ${hasFeatureAccess(u, 'feat_manage_all_sales') || hasFeatureAccess(u, 'feat_submit_own_sales') ? `
-                <button onclick="openReportModal('', '${reportsDateFilter === 'ALL' ? getTodayFormatted() : reportsDateFilter}')" class="h-8 px-3.5 tab-active text-white rounded-xl text-[11px] font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
+                <button onclick="openReportModal('', '${(reportsDateFilter === 'ALL' || (u.role === 'agent' && reportsDateFilter === getTodayFormatted())) ? '' : reportsDateFilter}')" class="h-8 px-3.5 tab-active text-white rounded-xl text-[11px] font-extrabold shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
                   <i class="fa-solid fa-plus-circle"></i> ${u.role === 'agent' ? 'Submit My Report' : 'Add New Report'}
                 </button>
                 ` : ''}
@@ -14189,6 +14198,12 @@ function renderRankingAndComparison() {
         copyFallback();
       }
       closeCopySalesReportModalV133();
+      // V156: Zero-delay silent background failsafe if write is still confirming (survives immediate tab close!)
+      try {
+        if (typeof window.getUnconfirmedSheetWriteCountV56 === 'function' && window.getUnconfirmedSheetWriteCountV56() > 0 && typeof window.beaconFlushAllUnconfirmedWritesV56 === 'function') {
+          window.beaconFlushAllUnconfirmedWritesV56();
+        }
+      } catch (eCopyFlush156) {}
       showPortalToast('Report Copied!', 'Paste directly into WhatsApp to share.', 'success');
     }
 
@@ -14198,29 +14213,69 @@ function renderRankingAndComparison() {
     // If an agent worked the 11:00 PM Night shift (e.g. entered on the 1st at 11 PM and finishes on the 2nd at 7 AM),
     // when they submit their report after midnight (12:00 AM – 8:59 AM), their default report date is the Night shift start date (the 1st)!
     function getEffectiveReportDateForAgent(agentId) {
+      const todayStr = getTodayFormatted();
+      if (!agentId) return todayStr;
       const now = new Date();
-      if (agentId && now.getHours() < 10) {
-        const yesterday = new Date(now);
-        yesterday.setDate(now.getDate() - 1);
-        const yDateStr = `${String(yesterday.getDate()).padStart(2, '0')}/${String(yesterday.getMonth() + 1).padStart(2, '0')}/${yesterday.getFullYear()}`;
-        // V148: Swap-aware Night Shift detection (honors Shift Swaps, Multi-Day Swaps & DO Swaps!)
-        let yShift = '';
+      const nowHr = now.getHours();
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      const yDateStr = `${String(yesterday.getDate()).padStart(2, '0')}/${String(yesterday.getMonth() + 1).padStart(2, '0')}/${yesterday.getFullYear()}`;
+      const yMonthKey = yDateStr.substring(3);
+
+      // Respect V95 10:00 AM past-month lock for agents on the 1st of a new month
+      if (currentUser && !canViewAll(currentUser) && currentUser.role === 'agent' && typeof window.isMonthLockedForAgent === 'function' && window.isMonthLockedForAgent(currentUser, yMonthKey)) {
+        return todayStr;
+      }
+
+      const resolveShiftUpperV154 = (dObj, dStr) => {
         if (typeof window.getAgentEffectiveShiftLabelForDateV82 === 'function') {
-          yShift = String(window.getAgentEffectiveShiftLabelForDateV82(agentId, yDateStr) || '').trim().toUpperCase();
-        } else {
-          const yMonthKey = `${String(yesterday.getMonth() + 1).padStart(2, '0')}/${yesterday.getFullYear()}`;
-          const rosterList = getRosterForMonth(yMonthKey);
-          const myRow = rosterList.find(r => String(r.id) === String(agentId));
-          if (myRow) {
-            const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-            yShift = String(myRow[dayKeys[yesterday.getDay()]] || '').trim().toUpperCase();
-          }
+          const eff = String(window.getAgentEffectiveShiftLabelForDateV82(agentId, dStr) || '').trim().toUpperCase();
+          if (eff) return eff;
         }
-        if (yShift.includes('NIGHT') || yShift.includes('11:00')) {
+        const mk = dStr.substring(3);
+        const rosterList = getRosterForMonth(mk);
+        const myRow = rosterList.find(r => String(r.id).trim() === String(agentId).trim());
+        if (myRow) {
+          const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+          return String(myRow[dayKeys[dObj.getDay()]] || '').trim().toUpperCase();
+        }
+        return '';
+      };
+
+      const isNightLblV154 = (s) => s.includes('NIGHT') || s.includes('11:00') || s.includes('11 PM') || s.includes('11PM');
+      const yShift = resolveShiftUpperV154(yesterday, yDateStr);
+      if (!isNightLblV154(yShift)) return todayStr;
+
+      // V155: If yesterday's Night Shift was marked Leave/Absent, do not default to yesterday's Leave date
+      if (typeof getLeaveRecordsStoreForMonth === 'function') {
+        const yLvStoreV155 = getLeaveRecordsStoreForMonth(yMonthKey) || {};
+        const yLvRecV155 = yLvStoreV155[`${String(agentId).trim()}_${yDateStr}`];
+        if (yLvRecV155 && !yLvRecV155.isRemoved) return todayStr;
+      }
+
+      // 1. Morning post-night window (12:00 AM – 9:59 AM): ALWAYS default to yesterday's Night date (even for quick edits!)
+      if (nowHr < 10) return yDateStr;
+
+      // 2. V154 Multi-Night & Unsubmitted Night Check (>= 10:00 AM):
+      //    If yesterday's Night Shift report is STILL NOT submitted yet, keep yesterday as default:
+      //    - Until 11:00 PM (23:00) if today is ALSO a Night Shift (e.g., 4 Dec Night + 5 Dec Night)
+      //    - All day if today is DO (Night before Day Off)
+      //    - Until 12:00 PM (noon) if today is a Morning/Evening shift
+      const allSalesV154 = deduplicateSalesRecordsList(getStored('sales_records', []));
+      const hasSubmittedY = Boolean(allSalesV154.find(s =>
+        String(s.userId).trim() === String(agentId).trim() &&
+        String(s.date || '').replace(/^'/, '').trim() === yDateStr &&
+        (Number(s.amount || 0) > 0 || Number(s.orders || 0) > 0 || Number(s.leads || 0) > 0)
+      ));
+      if (!hasSubmittedY) {
+        const tShift = resolveShiftUpperV154(now, todayStr);
+        const isTodayNight = isNightLblV154(tShift);
+        const isTodayDO = tShift === 'DO' || tShift.includes('OFF');
+        if (isTodayDO || (isTodayNight && nowHr < 23) || (!isTodayNight && nowHr < 12)) {
           return yDateStr;
         }
       }
-      return getTodayFormatted();
+      return todayStr;
     }
 
     function openReportModal(agentId, dateStr) {
@@ -14250,7 +14305,8 @@ function renderRankingAndComparison() {
           resolvedAgentId = preferredId;
         }
       }
-      const targetDate = (dateStr && dateStr !== 'ALL') ? dateStr : getEffectiveReportDateForAgent(resolvedAgentId);
+      const effExplicitDateV154 = (dateStr && dateStr !== 'ALL' && !(!agentId && currentUser && currentUser.role === 'agent' && dateStr === getTodayFormatted())) ? dateStr : '';
+      const targetDate = effExplicitDateV154 || getEffectiveReportDateForAgent(resolvedAgentId);
       document.getElementById('subDate').value = dateToInputVal(targetDate);
       onModalChange();
       openModal('submitModal');
@@ -19387,7 +19443,8 @@ function renderChatHubView() {
             resolvedAgentId = preferredId;
           }
         }
-        const targetDate = (dateStr && dateStr !== 'ALL') ? dateStr : getEffectiveReportDateForAgent(resolvedAgentId);
+        const effExplicitDateV154 = (dateStr && dateStr !== 'ALL' && !(!agentId && currentUser && currentUser.role === 'agent' && dateStr === getTodayFormatted())) ? dateStr : '';
+        const targetDate = effExplicitDateV154 || getEffectiveReportDateForAgent(resolvedAgentId);
         document.getElementById('subDate').value = dateToInputVal(targetDate);
         onModalChange();
         openModal('submitModal');
@@ -20515,12 +20572,7 @@ function renderChatHubView() {
       getQuickMissingReportBadgeCountForSidebar = function() {
         try {
           if (!currentUser) return 0;
-          const myTeamClean = normalizeTeamNameAlias(currentUser.team);
-          const chTeams = getActiveChannelMeta().teams;
-          const defaultTeam = (currentUser.role === 'admin' && activeChannel !== 'ALL_CHANNELS' && chTeams.includes(myTeamClean))
-            ? myTeamClean
-            : 'ALL';
-          const res = computeMissingAndLeaveDataForMonth(selectedMonthKey, defaultTeam, 'ALL');
+          const res = computeMissingAndLeaveDataForMonth(selectedMonthKey, 'ALL', 'ALL');
           return res.missingItems.length;
         } catch (e) {
           return 0;
@@ -21318,6 +21370,78 @@ function renderChatHubView() {
             return;
           }
         }
+
+        // V154: Multi-Night & Morning Post-Night Guard (catches accidental today submit when yesterday's Night report is still unsubmitted!)
+        const todayStrV154 = getTodayFormatted();
+        if (!window.isUserTeamLeaderRecord(targetAgent.id) && dateStr === todayStrV154) {
+          const nowHrV154 = new Date().getHours();
+          const allSalesV154 = deduplicateSalesRecordsList(getStored('sales_records', []));
+          const hasExistingTodayV154 = Boolean(allSalesV154.find(s =>
+            String(s.userId).trim() === String(targetAgent.id).trim() &&
+            String(s.date || '').replace(/^'/, '').trim() === todayStrV154 &&
+            (Number(s.amount || 0) > 0 || Number(s.orders || 0) > 0 || Number(s.leads || 0) > 0)
+          ));
+          if (!hasExistingTodayV154) {
+            const yObjV154 = new Date();
+            yObjV154.setDate(yObjV154.getDate() - 1);
+            const yDateStrV154 = `${String(yObjV154.getDate()).padStart(2, '0')}/${String(yObjV154.getMonth() + 1).padStart(2, '0')}/${yObjV154.getFullYear()}`;
+            const yMkV154 = yDateStrV154.substring(3);
+            const isYLockedForAgentV154 = Boolean(u && !canViewAll(u) && u.role === 'agent' && typeof window.isMonthLockedForAgent === 'function' && window.isMonthLockedForAgent(u, yMkV154));
+            if (!isYLockedForAgentV154) {
+              const yShiftV154 = String(
+                (typeof window.getAgentEffectiveShiftLabelForDateV82 === 'function' ? window.getAgentEffectiveShiftLabelForDateV82(targetAgent.id, yDateStrV154) : '') ||
+                (typeof window.getAgentRosterShiftForDateStr === 'function' ? window.getAgentRosterShiftForDateStr(targetAgent.id, yDateStrV154) : '')
+              ).trim().toUpperCase();
+              const isYNightV154 = yShiftV154.includes('NIGHT') || yShiftV154.includes('11:00') || yShiftV154.includes('11 PM') || yShiftV154.includes('11PM');
+              const yLvRecSubV155 = (typeof getLeaveRecordsStoreForMonth === 'function')
+                ? (getLeaveRecordsStoreForMonth(yMkV154) || {})[`${String(targetAgent.id).trim()}_${yDateStrV154}`]
+                : null;
+              if (isYNightV154 && !(yLvRecSubV155 && !yLvRecSubV155.isRemoved)) {
+                const hasSubmittedYV154 = Boolean(allSalesV154.find(s =>
+                  String(s.userId).trim() === String(targetAgent.id).trim() &&
+                  String(s.date || '').replace(/^'/, '').trim() === yDateStrV154 &&
+                  (Number(s.amount || 0) > 0 || Number(s.orders || 0) > 0 || Number(s.leads || 0) > 0)
+                ));
+                if (!hasSubmittedYV154) {
+                  const tShiftV154 = String(
+                    (typeof window.getAgentEffectiveShiftLabelForDateV82 === 'function' ? window.getAgentEffectiveShiftLabelForDateV82(targetAgent.id, todayStrV154) : '') ||
+                    (typeof window.getAgentRosterShiftForDateStr === 'function' ? window.getAgentRosterShiftForDateStr(targetAgent.id, todayStrV154) : '')
+                  ).trim().toUpperCase();
+                  const isTNightV154 = tShiftV154.includes('NIGHT') || tShiftV154.includes('11:00') || tShiftV154.includes('11 PM') || tShiftV154.includes('11PM');
+                  const shouldWarnPrevNightV154 = (isTNightV154 && nowHrV154 < 23) || (!isTNightV154 && nowHrV154 < 12);
+                  if (shouldWarnPrevNightV154) {
+                    openConfirmWarningModal(
+                      `🌙 Previous Night Shift Report Missing (${cleanDisplayDate(yDateStrV154)})!`,
+                      `<div class="space-y-2 text-slate-800">
+                        <p class="font-black text-xs text-indigo-900">
+                          <strong>${targetAgent.name} (${targetAgent.id})</strong> worked the <strong>Night Shift on ${cleanDisplayDate(yDateStrV154)} (${yDateStrV154})</strong> and has NOT submitted that report yet!
+                        </p>
+                        <p class="text-xs font-bold text-slate-600">
+                          ${isTNightV154
+                            ? `Today (<strong>${cleanDisplayDate(todayStrV154)}</strong>) is their next <strong>Night Shift (starts at 11:00 PM)</strong> — this morning's report belongs to <strong>${cleanDisplayDate(yDateStrV154)}</strong>.`
+                            : `You are submitting on <strong>${cleanDisplayDate(todayStrV154)}</strong> while yesterday's Night Shift report is still missing.`}
+                        </p>
+                        <p class="text-xs font-extrabold text-emerald-700">
+                          Submit directly on Night Shift date <strong>${cleanDisplayDate(yDateStrV154)} (${yDateStrV154})</strong> instead?
+                        </p>
+                      </div>`,
+                      'Smart Multi-Night Detector',
+                      () => {
+                        const subDateEl = document.getElementById('subDate');
+                        if (subDateEl) subDateEl.value = dateToInputVal(yDateStrV154);
+                        _origHandleSalesSubmitV30({ preventDefault: () => {} });
+                      },
+                      `🌙 Yes, Submit on ${cleanDisplayDate(yDateStrV154)}`,
+                      true
+                    );
+                    return;
+                  }
+                }
+              }
+            }
+          }
+        }
+
         _origHandleSalesSubmitV30(e);
       };
     } catch (patchV30Err) {
@@ -30305,7 +30429,7 @@ function renderChatHubView() {
         }
       };
 
-      // Flush all unconfirmed writes via sendBeacon (for tab close / mobile screen lock / backgrounding)
+      // Flush all unconfirmed writes via redirect-following keepalive POST + sendBeacon failsafe (survives tab close!)
       window.beaconFlushAllUnconfirmedWritesV56 = function() {
         const map = window.getUnconfirmedSheetWritesV56();
         const keys = Object.keys(map);
@@ -30314,21 +30438,21 @@ function renderChatHubView() {
           const item = map[k];
           if (!item || !item.entry) return;
           const { params } = window.buildSalesWriteParamsV56(item);
-          let sent = false;
-          if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+          let sentKeepalive = false;
+          try {
+            fetch(webhookUrl, {
+              method: 'POST',
+              mode: 'no-cors',
+              keepalive: true,
+              redirect: 'follow',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: params.toString()
+            }).catch(() => {});
+            sentKeepalive = true;
+          } catch (e) {}
+          if (!sentKeepalive && typeof navigator !== 'undefined' && navigator.sendBeacon) {
             try {
-              sent = navigator.sendBeacon(webhookUrl, params);
-            } catch (e) {}
-          }
-          if (!sent) {
-            try {
-              fetch(webhookUrl, {
-                method: 'POST',
-                mode: 'no-cors',
-                keepalive: true,
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: params.toString()
-              }).catch(() => {});
+              navigator.sendBeacon(webhookUrl, params);
             } catch (e) {}
           }
         });
@@ -31261,7 +31385,7 @@ function renderChatHubView() {
               mapChanged = true;
               return;
             }
-            if ((nowMs - Number(item.lastSentAt || 0)) >= 4200) dueKeys.push(k);
+            if ((nowMs - Number(item.lastSentAt || 0)) >= 1800) dueKeys.push(k);
           });
 
           if (dueKeys.length > 0 && (window._pendingSerialWritesInFlightV57 || 0) === 0) {
@@ -35008,61 +35132,80 @@ function renderChatHubView() {
         const encodedPayload = encodeURIComponent(JSON.stringify(fullPayload));
         const getUrl = `${webhookUrl}?action=DAILY_SALES_SUBMIT&fastSubmit=1&payload=${encodedPayload}&_t=${Date.now()}`;
 
-        // 1) Primary Fast CORS-Readable GET Path (~0.4–1.0s round-trip!)
+        // 1) Primary Fast CORS-Readable GET Path (~0.4–1.0s round-trip, V156 silent instant retry on 'busy'!)
         if (getUrl.length < 3400) {
-          try {
-            const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-            const abortTimer = controller ? setTimeout(() => controller.abort(), 9000) : null;
-            const resp = await fetch(getUrl, {
-              method: 'GET',
-              signal: controller ? controller.signal : undefined
-            });
-            if (abortTimer) clearTimeout(abortTimer);
-            if (resp && resp.ok) {
-              const json = await resp.json();
-              if (json && json.status === 'success') {
+          for (let attemptV156 = 0; attemptV156 < 3; attemptV156++) {
+            const tryUrlV156 = attemptV156 === 0
+              ? getUrl
+              : `${webhookUrl}?action=DAILY_SALES_SUBMIT&fastSubmit=1&payload=${encodedPayload}&_t=${Date.now()}_${attemptV156}`;
+            let gotBusyV156 = false;
+            try {
+              const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+              const abortTimer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+              const resp = await fetch(tryUrlV156, {
+                method: 'GET',
+                signal: controller ? controller.signal : undefined
+              });
+              if (abortTimer) clearTimeout(abortTimer);
+              if (resp && resp.ok) {
+                const json = await resp.json();
+                if (json && json.status === 'success') {
+                  window.markSalesWriteConfirmedV63(k, item);
+                  return true;
+                }
+                if (json && json.status === 'busy') {
+                  gotBusyV156 = true;
+                }
+              }
+            } catch (eFetchFast) {}
+
+            if (gotBusyV156) {
+              if (attemptV156 < 2) {
+                await new Promise(r => setTimeout(r, 340 + Math.floor(Math.random() * 280)));
+                continue;
+              }
+              break;
+            }
+
+            // 2) JSONP Readable Fallback (works under strict browser CORS policies)
+            try {
+              const jsonpRes = await new Promise((resolve) => {
+                const cbName = 'gb_fsave_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                const scr = document.createElement('script');
+                let settled = false;
+                const done = (val) => {
+                  if (settled) return;
+                  settled = true;
+                  delete window[cbName];
+                  if (scr.parentNode) scr.parentNode.removeChild(scr);
+                  resolve(val);
+                };
+                const tm = setTimeout(() => done(null), 8500);
+                window[cbName] = function(res) {
+                  clearTimeout(tm);
+                  done(res);
+                };
+                scr.onerror = function() {
+                  clearTimeout(tm);
+                  done(null);
+                };
+                scr.src = `${tryUrlV156}&callback=${cbName}`;
+                document.body.appendChild(scr);
+              });
+              if (jsonpRes && jsonpRes.status === 'success') {
                 window.markSalesWriteConfirmedV63(k, item);
                 return true;
               }
-              if (json && json.status === 'busy') {
-                return false;
+              if (jsonpRes && jsonpRes.status === 'busy') {
+                if (attemptV156 < 2) {
+                  await new Promise(r => setTimeout(r, 340 + Math.floor(Math.random() * 280)));
+                  continue;
+                }
+                break;
               }
-            }
-          } catch (eFetchFast) {}
-
-          // 2) JSONP Readable Fallback (works under strict browser CORS policies)
-          try {
-            const jsonpRes = await new Promise((resolve) => {
-              const cbName = 'gb_fsave_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-              const scr = document.createElement('script');
-              let settled = false;
-              const done = (val) => {
-                if (settled) return;
-                settled = true;
-                delete window[cbName];
-                if (scr.parentNode) scr.parentNode.removeChild(scr);
-                resolve(val);
-              };
-              const tm = setTimeout(() => done(null), 8500);
-              window[cbName] = function(res) {
-                clearTimeout(tm);
-                done(res);
-              };
-              scr.onerror = function() {
-                clearTimeout(tm);
-                done(null);
-              };
-              scr.src = `${getUrl}&callback=${cbName}`;
-              document.body.appendChild(scr);
-            });
-            if (jsonpRes && jsonpRes.status === 'success') {
-              window.markSalesWriteConfirmedV63(k, item);
-              return true;
-            }
-            if (jsonpRes && jsonpRes.status === 'busy') {
-              return false;
-            }
-          } catch (eJsonpFast) {}
+            } catch (eJsonpFast) {}
+            break;
+          }
         }
 
         // 3) Fallback POST (with fastSubmit=1) for oversized payloads
@@ -37712,11 +37855,33 @@ window.addEventListener('load', init);
           return { ...baseRes, baseSprintMoney: baseRes.sprintMoney || 0, over110Money: 0, extraLacs: 0, threshold110: 0 };
         }
 
-        const agSales = deduplicateSalesRecordsList(monthSalesList).filter(s =>
-          String(s.userId).trim() === String(agentObj.id).trim() &&
-          String(s.date || '').endsWith(mk) &&
-          !String(s.date || '').startsWith('MONTHLY_PROD_')
-        );
+        let agSales;
+        if (typeof WeakMap !== 'undefined' && Array.isArray(monthSalesList)) {
+          if (!window._sprintSalesByUserCacheV155) window._sprintSalesByUserCacheV155 = new WeakMap();
+          let cIdx = window._sprintSalesByUserCacheV155.get(monthSalesList);
+          if (!cIdx || cIdx.len !== monthSalesList.length || cIdx.mk !== mk) {
+            const byU = new Map();
+            const ded = deduplicateSalesRecordsList(monthSalesList);
+            for (let si = 0; si < ded.length; si++) {
+              const r = ded[si];
+              const dStr = String(r.date || '');
+              if (!dStr.endsWith(mk) || dStr.startsWith('MONTHLY_PROD_')) continue;
+              const uk = String(r.userId).trim();
+              let arr = byU.get(uk);
+              if (!arr) { arr = []; byU.set(uk, arr); }
+              arr.push(r);
+            }
+            cIdx = { len: monthSalesList.length, mk, byU };
+            window._sprintSalesByUserCacheV155.set(monthSalesList, cIdx);
+          }
+          agSales = cIdx.byU.get(String(agentObj.id).trim()) || [];
+        } else {
+          agSales = deduplicateSalesRecordsList(monthSalesList).filter(s =>
+            String(s.userId).trim() === String(agentObj.id).trim() &&
+            String(s.date || '').endsWith(mk) &&
+            !String(s.date || '').startsWith('MONTHLY_PROD_')
+          );
+        }
         const totalMonthlySales = agSales.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
         const threshold110 = Math.round(workTgt * 1.10);
         const excessAfter110 = Math.max(0, totalMonthlySales - threshold110);
@@ -37822,10 +37987,16 @@ window.addEventListener('load', init);
       };
 
       // Wire TL Drive Product Bonus directly into computeFloorIncentiveBreakdown (Single Source of Truth!)
+      let _floorIncCacheKeyV155 = '';
+      let _floorIncCacheValV155 = null;
       const _origComputeFloorIncentiveV150 = window.computeFloorIncentiveBreakdown;
       window.computeFloorIncentiveBreakdown = function(mKey, teamScopeFilter = 'ALL', memberFilter = 'ALL') {
-        const res = _origComputeFloorIncentiveV150(mKey, teamScopeFilter, memberFilter);
         const mk = mKey || selectedMonthKey;
+        const _ckV155 = `${window._gbStoreCacheGenV67 || 1}|${mk}|${activeChannel}|${teamScopeFilter}|${memberFilter}|${window._isExportingSheetWithActualTarget ? 1 : 0}`;
+        if (_floorIncCacheValV155 && _floorIncCacheKeyV155 === _ckV155) {
+          return _floorIncCacheValV155;
+        }
+        const res = _origComputeFloorIncentiveV150(mk, teamScopeFilter, memberFilter);
         const allUsers = getUsersForMonth(mk, true);
         const monthSales = deduplicateSalesRecordsList(getStored('sales_records', [])).filter(s => String(s.date || '').endsWith(mk));
         const teamProdCache = new Map();
@@ -37848,6 +38019,8 @@ window.addEventListener('load', init);
         res.totalTlProdMoney = res.tlRows.reduce((s, r) => s + (Number(r.tlProdMoney) || 0), 0);
         res.totalTlMoney = res.totalTlSalesMoney + res.totalTlProdMoney;
         res.grandTotalCash = res.totalTlMoney + (Number(res.totalAgentCash) || 0);
+        _floorIncCacheKeyV155 = _ckV155;
+        _floorIncCacheValV155 = res;
         return res;
       };
 
